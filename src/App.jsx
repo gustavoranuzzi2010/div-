@@ -32,6 +32,9 @@ function grade(inicio, ultimoInicio) {
   return out
 }
 const HORAS = [...grade('07:20', '11:30'), ...grade('13:30', '19:20')]
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+const faltam = (n) => (n < 60 ? `em ${n} min` : `em ${Math.floor(n / 60)}h${n % 60 ? String(n % 60).padStart(2, '0') : ''}`)
 const pad = (n) => String(n).padStart(2, '0')
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const parse = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d) }
@@ -57,8 +60,14 @@ const Mais = () => (
   <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
 )
 
+// Presença: sem status = compareceu. 'faltou' só é cobrada se charge = true. 'desmarcou' nunca é cobrada.
+const cobravel = (s) => !s.status || (s.status === 'faltou' && s.charge === true)
+const ativa = (s) => s.status !== 'desmarcou'
 function payInfo(s, hoje) {
-  if (s.paid) return { t: 'Pago', bg: '#E3F1E5', fg: '#2F6B3A' }
+  if (s.status === 'desmarcou') return { t: 'Desmarcou', bg: '#EEECF1', fg: '#5B5468' }
+  if (s.status === 'faltou' && !s.charge) return { t: 'Faltou', bg: '#F6E3E3', fg: '#8E2A2A' }
+  if (s.paid) return { t: s.status === 'faltou' ? 'Falta paga' : 'Pago', bg: '#E3F1E5', fg: '#2F6B3A' }
+  if (s.status === 'faltou') return { t: 'Falta a pagar', bg: '#FCEBD9', fg: '#9A4A06' }
   if (s.date <= hoje) return { t: 'Pendente', bg: '#FCEBD9', fg: '#9A4A06' }
   return { t: 'Agendada', bg: CLARO, fg: ESCURO }
 }
@@ -224,8 +233,53 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
   const doDia = sessions.filter((s) => s.date === day)
   const times = [...new Set([...HORAS, ...doDia.map((s) => s.time)])].sort()
   const moveWeek = (n) => setDay(addDays(day, 7 * n))
+
+  // relógio: atualiza a cada 30 segundos
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); return () => clearInterval(t) }, [])
+  const isHoje = day === hoje
+  const nowMin = agora.getHours() * 60 + agora.getMinutes()
+  const nowTxt = `${pad(agora.getHours())}:${pad(agora.getMinutes())}`
+  const doDiaAtivas = doDia.filter(ativa)
+  const emAndamento = isHoje ? doDiaAtivas.find((s) => toMin(s.time) <= nowMin && nowMin < toMin(s.time) + DURACAO) : null
+  const proxima = isHoje ? doDiaAtivas.find((s) => toMin(s.time) > nowMin) : null
+  const restantes = isHoje ? doDiaAtivas.filter((s) => toMin(s.time) + DURACAO > nowMin).length : 0
+  // onde desenhar a linha "agora": no horário em andamento, ou antes do próximo horário
+  const atual = isHoje ? times.find((t) => toMin(t) <= nowMin && nowMin < toMin(t) + DURACAO) : null
+  const antesDe = isHoje && !atual ? times.find((t) => toMin(t) > nowMin) : null
+  const Agora = () => (
+    <div aria-label={`Agora, ${nowTxt}`} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '-4px 0' }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', background: '#C2410C', borderRadius: 99, padding: '3px 9px' }}>agora {nowTxt}</span>
+      <span style={{ flex: 1, height: 2, background: '#C2410C', borderRadius: 2 }} />
+    </div>
+  )
   return (
     <>
+      {isHoje && (
+        <div style={{ background: ROXO, color: '#fff', borderRadius: 18, padding: 16, ...col(8) }}>
+          {emAndamento ? (
+            <>
+              <span style={{ fontSize: 13, opacity: 0.9 }}>Em atendimento agora · até {fromMin(toMin(emAndamento.time) + DURACAO)}</span>
+              <span style={{ fontSize: 22, fontWeight: 700 }}>{pName(emAndamento.pid)}</span>
+              {proxima && <span style={{ fontSize: 14 }}>Depois: {pName(proxima.pid).split(' ')[0]} às {proxima.time}</span>}
+              <button onClick={() => go('detalhe', { sid: emAndamento.id })} style={{ alignSelf: 'flex-start', minHeight: 44, border: 0, borderRadius: 12, padding: '0 16px', background: '#fff', color: ESCURO, fontSize: 14, fontWeight: 600 }}>Abrir anotação</button>
+            </>
+          ) : proxima ? (
+            <>
+              <span style={{ fontSize: 13, opacity: 0.9 }}>Próxima sessão · {faltam(toMin(proxima.time) - nowMin)}</span>
+              <span style={{ fontSize: 22, fontWeight: 700 }}>{proxima.time} · {pName(proxima.pid)}</span>
+              <span style={{ fontSize: 14 }}>{proxima.mode} · {restantes} {restantes === 1 ? 'sessão' : 'sessões'} ainda hoje</span>
+              <button onClick={() => go('detalhe', { sid: proxima.id })} style={{ alignSelf: 'flex-start', minHeight: 44, border: 0, borderRadius: 12, padding: '0 16px', background: '#fff', color: ESCURO, fontSize: 14, fontWeight: 600 }}>Ver sessão</button>
+            </>
+          ) : (
+            <>
+              <span style={{ fontSize: 13, opacity: 0.9 }}>Hoje</span>
+              <span style={{ fontSize: 20, fontWeight: 700 }}>{doDiaAtivas.length ? 'Sem mais sessões hoje' : 'Nenhuma sessão marcada hoje'}</span>
+              {doDiaAtivas.length > 0 && <span style={{ fontSize: 14 }}>{doDiaAtivas.length} {doDiaAtivas.length === 1 ? 'sessão' : 'sessões'} no dia · {doDiaAtivas.filter((s) => !s.note && !s.status).length} sem anotação</span>}
+            </>
+          )}
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <button onClick={() => moveWeek(-1)} aria-label="Semana anterior" style={iconBtn}><Seta /></button>
         <span style={{ ...col(2), alignItems: 'center' }}>
@@ -237,7 +291,7 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
         {week.map((d) => {
           const on = d === day
-          const c = sessions.filter((s) => s.date === d).length
+          const c = sessions.filter((s) => s.date === d && ativa(s)).length
           return (
             <button key={d} onClick={() => setDay(d)} aria-pressed={on} style={{ height: 66, border: 0, borderRadius: 14, ...col(2), alignItems: 'center', justifyContent: 'center', background: on ? ROXO : d === hoje ? '#E2D8F5' : '#fff', color: on ? '#fff' : ESCURO, padding: 0 }}>
               <span style={{ fontSize: 12 }}>{wd(d)}</span>
@@ -249,24 +303,34 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
       </div>
       {times.map((t) => {
         const list = doDia.filter((s) => s.time === t)
+        const passou = isHoje && toMin(t) + DURACAO <= nowMin
+        const eAgora = t === atual
+        const marca = t === antesDe ? <Agora key={'agora-' + t} /> : eAgora ? <Agora key={'agora-' + t} /> : null
         if (!list.length) {
-          return (
-            <button key={t} onClick={() => go('nova', { day, time: t, k: Date.now() })} style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', background: 'transparent', border: '1.5px dashed #CFC2EA', borderRadius: 16, padding: '12px 14px', minHeight: 52, color: CINZA }}>
+          return [marca, (
+            <button key={t} onClick={() => go('nova', { day, time: t, k: Date.now() })} style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', background: 'transparent', border: '1.5px dashed #CFC2EA', borderRadius: 16, padding: '12px 14px', minHeight: 52, color: CINZA, opacity: passou ? 0.5 : 1 }}>
               <span style={{ fontSize: 15, fontWeight: 600, width: 48 }}>{t}</span><span style={{ fontSize: 14 }}>Horário livre · tocar para marcar</span>
             </button>
-          )
+          )]
         }
-        return list.map((s) => (
-          <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', padding: 14, minHeight: 72 }}>
+        const livre = list.every((s) => s.status === 'desmarcou')
+        const encaixe = livre ? (
+          <button key={t + '-livre'} onClick={() => go('nova', { day, time: t, k: Date.now() })} style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', background: 'transparent', border: '1.5px dashed #CFC2EA', borderRadius: 16, padding: '12px 14px', minHeight: 52, color: CINZA, opacity: passou ? 0.5 : 1 }}>
+            <span style={{ fontSize: 15, fontWeight: 600, width: 48 }}>{t}</span><span style={{ fontSize: 14 }}>Horário livre · tocar para encaixar</span>
+          </button>
+        ) : null
+        return [marca, encaixe, ...list.map((s) => (
+          <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', padding: 14, minHeight: 72, opacity: s.status === 'desmarcou' ? 0.6 : passou ? 0.75 : 1, ...(eAgora ? { border: `2px solid ${ROXO}`, background: '#F6F2FD' } : {}) }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: ESCURO, width: 48 }}>{s.time}</span>
             <span style={{ flex: 1, ...col(4), minWidth: 0 }}>
               <span style={{ fontSize: 16, fontWeight: 600, color: '#2A2238' }}>{pName(s.pid)}</span>
-              <span style={{ fontSize: 13, color: CINZA }}>{s.mode} · {s.note ? 'com anotação' : 'sem anotação'}</span>
+              <span style={{ fontSize: 13, color: CINZA }}>{s.status === 'desmarcou' ? 'Desmarcou · horário livre para encaixe' : s.status === 'faltou' ? 'Faltou' : `${s.mode} · ${s.note ? 'com anotação' : 'sem anotação'}`}</span>
             </span>
             <Badge s={s} hoje={hoje} />
           </button>
-        ))
+        ))]
       })}
+      {isHoje && !atual && !antesDe && <Agora />}
     </>
   )
 }
@@ -330,7 +394,7 @@ function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, tab }) {
     const limit = ymAdd(ym(finalDays[0]), 2) // até o fim do mês seguinte
     for (let k = addDays(finalDays[0], step); ym(k) < limit; k = addDays(k, step)) finalDays.push(k)
   }
-  const ocupados = new Set(sessions.filter((s) => days.includes(s.date) && s.id !== nav.replaces).map((s) => s.time))
+  const ocupados = new Set(sessions.filter((s) => days.includes(s.date) && s.id !== nav.replaces && ativa(s)).map((s) => s.time))
   const ok = pid && time && !saving
   const p = patients.find((x) => x.id === pid)
 
@@ -409,10 +473,30 @@ function Detalhe({ cur, pat, hoje, api, go, back }) {
         <span style={{ fontSize: 15, color: '#5B5170' }}>Valor: {brl(cur.price ?? p?.price)}</span>
         {p && <button onClick={() => go('ficha', { pid: p.id })} style={{ alignSelf: 'flex-start', border: 0, background: 'transparent', padding: 0, color: '#5E3FA0', fontSize: 14, fontWeight: 600, minHeight: 32, textDecoration: 'underline' }}>Ver ficha do paciente</button>}
       </div>
-      <div style={label}>Pagamento</div>
+      <div style={label}>Presença</div>
       <div style={{ display: 'flex', gap: 8 }}>
-        {[['Pendente', false], ['Pago', true]].map(([l, v]) => <button key={l} onClick={() => api.updateSession(cur.id, { paid: v })} aria-pressed={!!cur.paid === v} style={{ ...pill(!!cur.paid === v), flex: 1, fontSize: 15, fontWeight: 600 }}>{l}</button>)}
+        {[['Veio', null], ['Faltou', 'faltou'], ['Desmarcou', 'desmarcou']].map(([l, v]) => {
+          const on = (cur.status || null) === v
+          return <button key={l} onClick={() => api.updateSession(cur.id, v === 'faltou' ? { status: v, charge: cur.charge ?? false } : { status: v, charge: null })} aria-pressed={on} style={{ ...pill(on), flex: 1, padding: '0 8px', fontSize: 15, fontWeight: 600 }}>{l}</button>
+        })}
       </div>
+      {cur.status === 'faltou' && (
+        <div style={{ ...card, padding: 14, ...col(10) }}>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>Cobrar esta falta?</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[['Não cobrar', false], ['Cobrar', true]].map(([l, v]) => <button key={l} onClick={() => api.updateSession(cur.id, { charge: v })} aria-pressed={!!cur.charge === v} style={{ ...pill(!!cur.charge === v), flex: 1 }}>{l}</button>)}
+          </div>
+        </div>
+      )}
+      {cur.status === 'desmarcou' && <p style={{ margin: 0, fontSize: 14, color: CINZA, lineHeight: 1.5 }}>Sessão desmarcada não é cobrada e o horário fica livre para encaixar outra pessoa. Se for remarcar, use o botão "Remarcar" abaixo.</p>}
+      {cobravel(cur) && (
+        <>
+          <div style={label}>Pagamento</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[['Pendente', false], ['Pago', true]].map(([l, v]) => <button key={l} onClick={() => api.updateSession(cur.id, { paid: v })} aria-pressed={!!cur.paid === v} style={{ ...pill(!!cur.paid === v), flex: 1, fontSize: 15, fontWeight: 600 }}>{l}</button>)}
+          </div>
+        </>
+      )}
       <label style={{ ...col(6), ...label }}>
         <span style={{ display: 'flex', justifyContent: 'space-between' }}>Como foi a sessão<span style={{ fontWeight: 400, color: CINZA, fontSize: 13 }}>{saved ? 'Salvo' : 'Salvando…'}</span></span>
         <textarea value={note} onChange={(e) => { setNote(e.target.value); setSaved(false) }} onBlur={() => { if (!saved) { api.updateSession(cur.id, { note }); setSaved(true) } }} placeholder="Escreva aqui suas anotações…" style={{ minHeight: 170, border: '1px solid #D9D0EC', borderRadius: 14, padding: 12, fontSize: 16, lineHeight: 1.5, resize: 'vertical', background: '#fff', fontWeight: 400 }} />
@@ -511,7 +595,7 @@ function PacienteForm({ nav, pat, api, setNav, back, sessions, hoje, setStack })
 function Ficha({ p, sessions, hoje, go }) {
   if (!p) return <p style={{ color: CINZA }}>Paciente não encontrado.</p>
   const hist = sessions.filter((s) => s.pid === p.id).slice().reverse()
-  const devendo = hist.filter((s) => !s.paid && s.date <= hoje)
+  const devendo = hist.filter((s) => cobravel(s) && !s.paid && s.date <= hoje)
   return (
     <>
       <div style={{ ...card, padding: 16, ...col(4) }}>
@@ -538,8 +622,11 @@ function Ficha({ p, sessions, hoje, go }) {
 // ---------- pagamentos ----------
 function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) {
   const doMes = sessions.filter((s) => ym(s.date) === payMonth)
-  const feitas = doMes.filter((s) => s.date <= hoje)
-  const futuras = doMes.filter((s) => s.date > hoje)
+  const passadas = doMes.filter((s) => s.date <= hoje)
+  const feitas = passadas.filter(cobravel)
+  const futuras = doMes.filter((s) => s.date > hoje && ativa(s))
+  const nFaltas = passadas.filter((s) => s.status === 'faltou').length
+  const nDesm = doMes.filter((s) => s.status === 'desmarcou').length
   const price = (s) => Number(s.price ?? pat[s.pid]?.price) || 0
   let rec = 0, pen = 0
   const porP = {}
@@ -557,7 +644,7 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) 
         <div style={{ ...card, padding: 16, ...col(4) }}><span style={{ fontSize: 13, color: CINZA }}>A receber</span><span style={{ fontSize: 22, fontWeight: 700, color: '#9A4A06' }}>{brl(pen)}</span></div>
       </div>
       <p style={{ margin: 0, fontSize: 14, color: CINZA }}>
-        {feitas.length} {feitas.length === 1 ? 'sessão realizada' : 'sessões realizadas'}{futuras.length ? ` e ${futuras.length} ainda agendadas (previsão de mais ${brl(prev)}).` : ' no mês.'}
+        {feitas.length} {feitas.length === 1 ? 'sessão cobrada' : 'sessões cobradas'} até hoje{futuras.length ? ` e ${futuras.length} ainda agendadas (previsão de mais ${brl(prev)}).` : '.'}{nFaltas || nDesm ? ` No mês: ${nFaltas} ${nFaltas === 1 ? 'falta' : 'faltas'} e ${nDesm} ${nDesm === 1 ? 'desmarcação' : 'desmarcações'}.` : ''}
       </p>
       <div style={label}>Quem está devendo</div>
       {Object.keys(porP).map((pid) => {
