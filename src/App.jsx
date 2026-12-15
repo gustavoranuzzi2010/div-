@@ -22,7 +22,16 @@ const col = (gap = 14) => ({ display: 'flex', flexDirection: 'column', gap })
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const MES3 = MES.map((m) => m.slice(0, 3))
-const HORAS = Array.from({ length: 13 }, (_, i) => String(7 + i).padStart(2, '0') + ':00')
+// Sessões de 50 minutos, uma atrás da outra: manhã a partir de 7h20, pausa ao meio-dia, tarde a partir de 13h30.
+const DURACAO = 50
+function grade(inicio, ultimoInicio) {
+  const out = []
+  const [h, m] = inicio.split(':').map(Number)
+  const [uh, um] = ultimoInicio.split(':').map(Number)
+  for (let t = h * 60 + m; t <= uh * 60 + um; t += DURACAO) out.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`)
+  return out
+}
+const HORAS = [...grade('07:20', '11:30'), ...grade('13:30', '19:20')]
 const pad = (n) => String(n).padStart(2, '0')
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const parse = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d) }
