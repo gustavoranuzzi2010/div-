@@ -390,3 +390,4 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 .undo button:active { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .sheet-card .group { border-radius: 22px; background: var(--surface); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--glass-edge); }
 .sheet-card .group .row { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .aurora i { animation: none !important; } .sk::after { animation: none !important; } }
