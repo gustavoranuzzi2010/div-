@@ -236,15 +236,15 @@ export default function App() {
 const Shell = ({ children }) => <div className="shell">{children}</div>
 const Aviso = ({ texto }) => <div className="center-note anim-fade">{texto}</div>
 
-// Abertura: primeiro aparece o nome "Divã"; depois o app vai se montando parte por parte.
-const ABERTURA_MS = 1500
+// Abertura "assinatura": "Divã" é escrito à mão, sobe e some; depois o app vai se montando parte por parte.
+const ABERTURA_MS = 1450
 function Abertura() {
   const [on, setOn] = useState(() => !semAnimacao())
-  useEffect(() => { if (!on) return; const t = setTimeout(() => setOn(false), ABERTURA_MS + 500); return () => clearTimeout(t) }, [on])
+  useEffect(() => { if (!on) return; const t = setTimeout(() => setOn(false), 2300); return () => clearTimeout(t) }, [on])
   if (!on) return null
   return (
     <div className="abertura" aria-hidden="true">
-      <div className="wordmark">{['D', 'i', 'v', 'ã'].map((l, i) => <span key={i} style={{ '--i': i }}>{l}</span>)}</div>
+      <svg viewBox="0 0 300 130"><text x="150" y="105" textAnchor="middle">Divã</text></svg>
     </div>
   )
 }
@@ -426,7 +426,7 @@ function Main({ uid }) {
     <>
       <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
       <div className="scroller" ref={mainRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 36)} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <header className={'navbar' + (scrolled ? ' scrolled' : '')}>
+        <header className={'navbar' + (scrolled ? ' scrolled' : '') + (estreia && !pronto ? ' oculta' : estreia ? ' estreia' : '')}>
           <div className="navbar-row">
             <div className="nav-left">
               {showBack && <button onClick={back} className="nav-btn back" aria-label={`Voltar para ${backLabel}`}><Voltar /><span>{backLabel}</span></button>}
@@ -442,7 +442,7 @@ function Main({ uid }) {
         {erro && <div role="alert" className="toast"><span style={{ flex: 1 }}>{erro}</span><button onClick={() => setErro('')}>OK</button></div>}
         {semRede && !erro && <div role="status" className="offline"><Svg size={16} sw={2.2}><path d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0M3 3l18 18" /></Svg><span>Sem internet. Você está vendo o que ficou guardado neste aparelho. O que mudar será enviado quando a conexão voltar.</span></div>}
 
-        <div key={pageKey} className={estreia ? `page${pronto ? ' estreia' : ''}` : `page anim-${anim}`}>
+        <div key={pageKey} className={estreia ? `page${pronto ? ' estreia' : ' oculta'}` : `page anim-${anim}`}>
           <div className="large-title">
             {sub && sc === 'agenda' && <div className="eyebrow">{sub}</div>}
             <h1>{title}</h1>
