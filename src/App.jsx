@@ -424,6 +424,7 @@ function Main({ uid }) {
 
   return (
     <>
+      <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
       <div className="scroller" ref={mainRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 36)} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <header className={'navbar' + (scrolled ? ' scrolled' : '')}>
           <div className="navbar-row">
@@ -459,7 +460,7 @@ function Main({ uid }) {
         </div>
       </div>
 
-      <nav className={'tabbar' + (estreia ? ' estreia' : '') + (pronto ? ' pronto' : '')} aria-label="Seções">
+      <nav className={'tabbar macio' + (estreia ? ' estreia' : '') + (pronto ? ' pronto' : '')} aria-label="Seções">
         {tabs.map(([k, l, Ico]) => {
           const on = activeTab === k
           return <button key={k} className="tab" onClick={() => tab(k)} aria-current={on ? 'page' : undefined}><Ico on={on} />{l}</button>

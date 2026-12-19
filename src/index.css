@@ -344,3 +344,50 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
+
+/* =========================================================
+   Estilo "Aurora": manchas de cor se mexendo devagar no fundo,
+   barras e avisos de vidro por cima. Abas no estilo "papel macio".
+   ========================================================= */
+:root { --glass: rgba(255, 255, 255, .55); --glass-forte: rgba(255, 255, 255, .82); --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 0 0 .5px rgba(255, 255, 255, .5), 0 8px 30px rgba(80, 40, 160, .14);
+  --macio: #F3EFF9; --macio-luz: rgba(255, 255, 255, .95); --macio-sombra: rgba(124, 92, 191, .2); }
+@media (prefers-color-scheme: dark) {
+  :root { --glass: rgba(40, 34, 54, .55); --glass-forte: rgba(40, 34, 54, .86); --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 .5px rgba(255, 255, 255, .08), 0 8px 30px rgba(0, 0, 0, .35);
+    --macio: #211D2A; --macio-luz: rgba(255, 255, 255, .06); --macio-sombra: rgba(0, 0, 0, .55); }
+}
+.shell { background: color-mix(in srgb, var(--bg) 88%, var(--fill)); }
+.aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.aurora i { position: absolute; border-radius: 50%; filter: blur(48px); opacity: .55; animation: aurora 14s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { width: 75%; height: 40%; left: -20%; top: 4%; background: #B79CF2; }
+.aurora i:nth-child(2) { width: 65%; height: 35%; right: -22%; top: 38%; background: #F4A6C8; animation-delay: -5s; }
+.aurora i:nth-child(3) { width: 75%; height: 35%; left: 5%; bottom: -8%; background: #8FD3F4; animation-delay: -9s; }
+@media (prefers-color-scheme: dark) { .aurora i { opacity: .28; } }
+@keyframes aurora { to { transform: translate(16%, 9%) scale(1.15); } }
+.scroller { position: relative; z-index: 1; }
+
+/* barra de cima: vira uma cápsula de vidro ao rolar */
+.navbar.scrolled { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.navbar-row { border-radius: 18px; transition: background-color .25s, box-shadow .25s; }
+.navbar.scrolled .navbar-row { background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); box-shadow: var(--glass-edge); }
+.navbar { padding-top: calc(env(safe-area-inset-top) + 6px); }
+
+/* abas: papel macio, flutuando */
+.tabbar.macio {
+  left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 6px;
+  border-radius: 24px; background: var(--macio);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 8px 8px 22px var(--macio-sombra), -6px -6px 16px var(--macio-luz);
+}
+.tabbar.macio .tab { border-radius: 18px; transition: color .2s, box-shadow .3s var(--ease); }
+.tabbar.macio .tab[aria-current="page"] { box-shadow: inset 3px 3px 8px var(--macio-sombra), inset -3px -3px 8px var(--macio-luz); }
+.tabbar.estreia:not(.pronto) { transform: translateY(calc(100% + 40px)); }
+@keyframes tabup { from { transform: translateY(calc(100% + 40px)); } }
+
+/* aviso Desfazer e janela de baixo: vidro */
+.undo { bottom: calc(88px + env(safe-area-inset-bottom)); background: var(--glass-forte); color: var(--text); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--glass-edge); }
+@media (prefers-color-scheme: dark) { .undo { background: var(--glass-forte); } }
+.undo button { color: var(--accent); }
+.undo button:active { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.sheet-card .group { border-radius: 22px; background: var(--surface); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--glass-edge); }
+.sheet-card .group .row { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .aurora i { animation: none !important; } .sk::after { animation: none !important; } }
