@@ -337,9 +337,13 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 @keyframes monta { from { opacity: 0; transform: translateY(26px); } }
 @keyframes tabup { from { transform: translateY(100%); } }
 .tabbar.estreia:not(.pronto) { transform: translateY(100%); animation: none; }
-.abertura { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center; background: var(--bg); animation: abSai .5s 1.5s var(--ease) forwards; }
-.abertura .wordmark span { display: inline-block; animation: monta .7s calc(.15s + var(--i) * .12s) var(--ease) both; }
-@keyframes abSai { to { opacity: 0; transform: scale(1.06); } }
+.abertura { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.abertura svg { width: min(84vw, 420px); overflow: visible; animation: abSobe 2.2s both; }
+.abertura text { font: italic 600 110px var(--serif); fill: var(--accent); fill-opacity: 0; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 900; stroke-dashoffset: 900; animation: abEscreve 2.2s both; }
+@keyframes abEscreve { 0% { stroke-dashoffset: 900; fill-opacity: 0; } 45% { stroke-dashoffset: 0; fill-opacity: 0; } 60%, 100% { stroke-dashoffset: 0; fill-opacity: 1; } }
+@keyframes abSobe { 0%, 62% { transform: none; opacity: 1; } 100% { transform: translateY(-120%) scale(.5); opacity: 0; } }
+.page.oculta, .navbar.oculta { opacity: 0; }
+.navbar.estreia { animation: fade .6s var(--ease) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
