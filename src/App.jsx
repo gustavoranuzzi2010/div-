@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth'
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp } from 'firebase/firestore'
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, writeBatch, serverTimestamp } from 'firebase/firestore'
 import { auth, db, configured } from './firebase.js'
 
 // O visual (cores, fontes, animações) fica em index.css.
@@ -100,14 +100,45 @@ function Seg({ options, value, onChange, label, big }) {
   )
 }
 
-// Folha de confirmação que sobe de baixo da tela.
+// Folha de confirmação que sobe de baixo da tela. Fecha tocando fora, no "Voltar"
+// ou puxando para baixo (pela barrinha ou pelo texto), como no iPhone.
 function Sheet({ title, text, action, onConfirm, onClose }) {
   const [closing, setClosing] = useState(false)
+  const [dy, setDy] = useState(0)
+  const [arrastando, setArrastando] = useState(false)
+  const drag = useRef(null)
+  const dragged = useRef(false)
   const close = (fn) => { setClosing(true); setTimeout(() => { onClose(); if (fn) fn() }, 190) }
   useEffect(() => { const k = (e) => e.key === 'Escape' && close(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) })
+  const down = (e) => { if (e.button === 0) drag.current = { y: e.clientY, t: e.timeStamp, moved: false } }
+  const move = (e) => {
+    const g = drag.current
+    if (!g) return
+    const d = e.clientY - g.y
+    if (!g.moved && Math.abs(d) > 6) { g.moved = true; setArrastando(true); e.currentTarget.setPointerCapture?.(e.pointerId) }
+    if (g.moved) setDy(d > 0 ? d : d / 4) // para cima só cede um pouquinho, como um elástico
+  }
+  const up = (e) => {
+    const g = drag.current
+    drag.current = null
+    if (!g?.moved) return
+    setArrastando(false)
+    dragged.current = true
+    setTimeout(() => { dragged.current = false }, 0)
+    const d = e.clientY - g.y
+    const vel = d / Math.max(1, e.timeStamp - g.t)
+    if (d > 90 || (d > 20 && vel > 0.5)) close(); else setDy(0)
+  }
   return createPortal(
-    <div className={'sheet-back' + (closing ? ' closing' : '')} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="sheet-card" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={'sheet-back' + (closing ? ' closing' : '')} style={dy > 0 && !closing ? { backgroundColor: `rgba(15, 10, 25, ${0.35 * Math.max(0, 1 - dy / 400)})` } : undefined} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div
+        className={'sheet-card' + (arrastando ? ' dragging' : '')}
+        role="dialog" aria-modal="true" aria-label={title}
+        style={dy ? { transform: `translateY(${dy}px)` } : undefined}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); e.preventDefault() } }}
+      >
+        <div className="grabber" aria-hidden="true" />
         <div className="group">
           <div className="sheet-msg"><b>{title}</b>{text}</div>
           <button className="row danger" onClick={() => close(onConfirm)} autoFocus>{action}</button>
@@ -127,14 +158,92 @@ const Section = ({ head, right, foot, children }) => (
   </section>
 )
 
+// Aviso rápido no rodapé com "Desfazer" (no lugar de perguntar "Tem certeza?").
+function Desfazer({ undo, onClose }) {
+  useEffect(() => { if (!undo) return; const t = setTimeout(onClose, 5000); return () => clearTimeout(t) }, [undo, onClose])
+  if (!undo) return null
+  return (
+    <div key={undo.k} className="undo" role="status">
+      {undo.ok && <span className="undo-ok" aria-hidden="true"><Svg size={18} sw={2.8}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg></span>}
+      <span className="undo-text">{undo.text}</span>
+      <button onClick={() => { undo.fn(); onClose() }}>Desfazer</button>
+    </div>
+  )
+}
+
+// Número que "sobe" até o valor novo (ex.: Recebido depois de marcar pago).
+const semAnimacao = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+function Contador({ value, fmt }) {
+  const [shown, setShown] = useState(value)
+  const atual = useRef(value)
+  useEffect(() => {
+    const a = atual.current, b = value
+    if (a === b) return
+    if (semAnimacao()) { atual.current = b; setShown(b); return }
+    let raf, t0
+    const step = (t) => {
+      t0 ??= t
+      const k = Math.min(1, (t - t0) / 800)
+      const v = a + (b - a) * (1 - Math.pow(1 - k, 3))
+      atual.current = k < 1 ? v : b
+      setShown(atual.current)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return fmt(shown)
+}
+
+// Check que se desenha (feedback de pagamento).
+const CheckAnim = ({ size = 22 }) => (
+  <svg className="check-anim" aria-hidden="true" width={size} height={size} viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="11" />
+    <path d="M7 12.5l3.3 3.3L17.2 9" />
+  </svg>
+)
+
+// Esqueleto cinza com o formato da tela, enquanto os dados chegam.
+function Esqueleto({ sc }) {
+  const linha = (i, avatar) => (
+    <div key={i} className="row sk-row">
+      {avatar ? <span className="sk sk-circle" /> : <span className="sk" style={{ width: 42, height: 14 }} />}
+      <span className="row-main" style={{ gap: 8 }}>
+        <span className="sk" style={{ width: `${[58, 44, 66, 50, 38, 60][i % 6]}%`, height: 15 }} />
+        <span className="sk" style={{ width: `${[34, 48, 28, 40, 52, 30][i % 6]}%`, height: 11 }} />
+      </span>
+    </div>
+  )
+  return (
+    <div className="skeleton" aria-busy="true" aria-label="Carregando seus dados">
+      {sc === 'agenda' && <div className="sk-week">{Array.from({ length: 7 }, (_, i) => <span key={i} className="sk sk-circle" />)}</div>}
+      {sc === 'pagamentos' && <div className="stats"><span className="sk sk-stat" /><span className="sk sk-stat" /></div>}
+      <div className="group">{Array.from({ length: sc === 'pagamentos' ? 3 : 6 }, (_, i) => linha(i, sc === 'pacientes'))}</div>
+    </div>
+  )
+}
+
 // =====================================================
 export default function App() {
   const [user, setUser] = useState(undefined)
   useEffect(() => (configured ? onAuthStateChanged(auth, setUser) : setUser(null)), [])
   if (!configured) return <Shell><Aviso texto="O app ainda não foi ligado ao Firebase. Falta colar a configuração no arquivo src/config.js." /></Shell>
-  if (user === undefined) return <Shell><Aviso texto="" /></Shell>
-  if (!user) return <Shell><Login /></Shell>
-  return <Shell><Main uid={user.uid} /></Shell>
+  if (user === undefined) return <Shell><Aviso texto="" /><Abertura /></Shell>
+  if (!user) return <Shell><Login /><Abertura /></Shell>
+  return <Shell><Main uid={user.uid} /><Abertura /></Shell>
+}
+
+// Abertura: a salinha aparece no centro e a tela se abre como uma cortina (menos de 1 segundo, só ao abrir o app).
+function Abertura() {
+  const [on, setOn] = useState(() => !semAnimacao())
+  useEffect(() => { if (!on) return; const t = setTimeout(() => setOn(false), 950); return () => clearTimeout(t) }, [on])
+  if (!on) return null
+  return (
+    <div className="abertura" aria-hidden="true">
+      <div className="cortina l" /><div className="cortina r" />
+      <img src="./sala-512.png" alt="" />
+    </div>
+  )
 }
 
 const Shell = ({ children }) => <div className="shell">{children}</div>
@@ -148,7 +257,7 @@ function Login() {
   const [busy, setBusy] = useState(false)
   async function entrar(e) {
     e.preventDefault(); setBusy(true); setMsg('')
-    try { await signInWithEmailAndPassword(auth, email.trim(), senha) } catch { setMsg('E-mail ou senha incorretos. Confira e tente de novo.') }
+    try { await signInWithEmailAndPassword(auth, email.trim(), senha) } catch (err) { setMsg(err?.code === 'auth/network-request-failed' ? 'Sem internet. Conecte-se para entrar.' : 'E-mail ou senha incorretos. Confira e tente de novo.') }
     setBusy(false)
   }
   async function esqueci() {
@@ -180,6 +289,12 @@ function Main({ uid }) {
   const [sessions, setSessions] = useState([])
   const [nav, setNav] = useState({ screen: 'agenda' })
   const [stack, setStack] = useState([])
+  const [curTab, setCurTab] = useState('agenda')
+  const salvo = useRef({}) // cada aba guarda sua tela, o caminho até ela e a rolagem
+  const rolagem = useRef(0)
+  const [undo, setUndo] = useState(null)
+  const [online, setOnline] = useState(() => navigator.onLine !== false)
+  const [cache, setCache] = useState({ p: false, s: false })
   const [anim, setAnim] = useState('fade')
   const [scrolled, setScrolled] = useState(false)
   const [day, setDay] = useState(todayKey())
@@ -189,12 +304,29 @@ function Main({ uid }) {
   const mainRef = useRef(null)
   const touch = useRef(null)
   const hoje = todayKey()
-  useEffect(() => { if (mainRef.current) mainRef.current.scrollTop = 0; setScrolled(false) }, [nav])
+  useLayoutEffect(() => {
+    const y = rolagem.current
+    rolagem.current = 0
+    if (mainRef.current) mainRef.current.scrollTop = y
+    setScrolled(y > 36)
+  }, [nav])
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  // Sem conexão: avisa que os dados são os guardados no aparelho (espera um pouco para não piscar ao abrir).
+  const desatualizado = !online || cache.p || cache.s
+  const [semRede, setSemRede] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSemRede(desatualizado), desatualizado ? 1500 : 0); return () => clearTimeout(t) }, [desatualizado])
+  const fecharUndo = useMemo(() => () => setUndo(null), [])
+  const mostrarUndo = (text, fn, ok) => setUndo({ text, fn, ok, k: Date.now() })
 
   useEffect(() => {
     const fail = () => setErro('Sem conexão com o servidor. O que você fizer fica guardado e é enviado quando a internet voltar.')
-    const u1 = onSnapshot(collection(db, 'users', uid, 'patients'), (s) => { setPatients(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))); setLoaded((l) => ({ ...l, p: true })) }, fail)
-    const u2 = onSnapshot(collection(db, 'users', uid, 'sessions'), (s) => { setSessions(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byTime)); setLoaded((l) => ({ ...l, s: true })) }, fail)
+    const meta = { includeMetadataChanges: true }
+    const u1 = onSnapshot(collection(db, 'users', uid, 'patients'), meta, (s) => { setPatients(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))); setLoaded((l) => ({ ...l, p: true })); setCache((c) => ({ ...c, p: s.metadata.fromCache })) }, fail)
+    const u2 = onSnapshot(collection(db, 'users', uid, 'sessions'), meta, (s) => { setSessions(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byTime)); setLoaded((l) => ({ ...l, s: true })); setCache((c) => ({ ...c, s: s.metadata.fromCache })) }, fail)
     return () => { u1(); u2() }
   }, [uid])
 
@@ -206,7 +338,24 @@ function Main({ uid }) {
 
   const go = (screen, extra = {}) => { setAnim('push'); setStack((s) => [...s, nav]); setNav({ screen, ...extra }) }
   const back = () => { setAnim('pop'); setStack((s) => { const n = [...s]; const prev = n.pop() || { screen: 'agenda' }; setNav(prev); return n }) }
-  const tab = (screen) => { setAnim('fade'); setStack([]); setNav({ screen }) }
+  // Trocar de aba guarda onde a aba antiga estava e volta para onde a nova tinha ficado.
+  // Tocar na aba que já está aberta volta ao início dela (como no iPhone).
+  const tab = (k) => {
+    if (k === curTab) {
+      if (stack.length) { setAnim('pop'); setStack([]); setNav({ screen: k }) }
+      else mainRef.current?.scrollTo({ top: 0, behavior: semAnimacao() ? 'auto' : 'smooth' })
+      return
+    }
+    salvo.current[curTab] = { nav, stack, y: mainRef.current?.scrollTop || 0 }
+    const s = salvo.current[k]
+    setAnim('fade'); setCurTab(k)
+    setStack(s?.stack || []); rolagem.current = s?.y || 0; setNav(s?.nav || { screen: k })
+  }
+  // Depois de salvar uma sessão nova: mostra a Agenda no dia marcado.
+  const fimNova = () => {
+    if (curTab !== 'agenda') salvo.current[curTab] = { nav: stack[stack.length - 1] || { screen: curTab }, stack: stack.slice(0, -1), y: 0 }
+    setAnim(curTab === 'agenda' ? 'pop' : 'fade'); setCurTab('agenda'); setStack([]); setNav({ screen: 'agenda' })
+  }
 
   const api = {
     addPatient: async (p) => (await addDoc(collection(db, 'users', uid, 'patients'), { ...p, createdAt: serverTimestamp() })).id,
@@ -224,8 +373,17 @@ function Main({ uid }) {
       return safe(b.commit())
     },
     updateSession: (id, ch) => safe(updateDoc(sRef(id), ch)),
-    deleteSession: (id) => safe(deleteDoc(sRef(id))),
-    payMany: (ids) => { const b = writeBatch(db); ids.forEach((id) => b.update(sRef(id), { paid: true })); return safe(b.commit()) },
+    deleteSession: (s) => {
+      const { id, ...data } = s
+      mostrarUndo('Sessão apagada', () => safe(setDoc(sRef(id), data)))
+      return safe(deleteDoc(sRef(id)))
+    },
+    payMany: (ids, quem) => {
+      const lote = (v) => { const b = writeBatch(db); ids.forEach((id) => b.update(sRef(id), { paid: v })); return safe(b.commit()) }
+      navigator.vibrate?.(12)
+      mostrarUndo(`${quem}: pago`, () => lote(false), true)
+      return lote(true)
+    },
   }
 
   const sc = nav.screen
@@ -242,7 +400,7 @@ function Main({ uid }) {
   }
   const [sub, title] = titles[sc] || ['', '']
   const showBack = ['nova', 'detalhe', 'pacienteForm', 'ficha'].includes(sc)
-  const activeTab = { nova: 'agenda', detalhe: stack.some((s) => s.screen === 'ficha') ? 'pacientes' : 'agenda', pacienteForm: 'pacientes', ficha: 'pacientes' }[sc] || sc
+  const activeTab = curTab
   const prev = stack[stack.length - 1]
   const backLabel = prev ? ({ agenda: 'Agenda', pacientes: 'Pacientes', pagamentos: 'Pagamentos', detalhe: 'Sessão', nova: 'Voltar', pacienteForm: 'Voltar', ficha: primeiro(pat[prev.pid]?.name) || 'Paciente' }[prev.screen] || 'Voltar') : 'Voltar'
   const pageKey = `${sc}-${nav.sid || ''}-${nav.pid || ''}-${nav.k || ''}`
@@ -275,6 +433,7 @@ function Main({ uid }) {
         </header>
 
         {erro && <div role="alert" className="toast"><span style={{ flex: 1 }}>{erro}</span><button onClick={() => setErro('')}>OK</button></div>}
+        {semRede && !erro && <div role="status" className="offline"><Svg size={16} sw={2.2}><path d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0M3 3l18 18" /></Svg><span>Sem internet. Você está vendo o que ficou guardado neste aparelho. O que mudar será enviado quando a conexão voltar.</span></div>}
 
         <div key={pageKey} className={`page anim-${anim}`}>
           <div className="large-title">
@@ -282,14 +441,15 @@ function Main({ uid }) {
             <h1>{title}</h1>
             {sub && sc !== 'agenda' && <div className="sub">{sub}</div>}
           </div>
-          {!(loaded.p && loaded.s) && <p className="msg">Carregando seus dados…</p>}
+          {!(loaded.p && loaded.s) ? <Esqueleto sc={sc} /> : <>
           {sc === 'agenda' && <Agenda {...{ day, setDay, hoje, sessions, pName, go }} />}
-          {sc === 'nova' && <Nova key={nav.k || 'n'} {...{ nav, hoje, sessions, patients, api, go, back, setDay, tab }} />}
+          {sc === 'nova' && <Nova key={nav.k || 'n'} {...{ nav, hoje, sessions, patients, api, go, back, setDay, fimNova }} />}
           {sc === 'detalhe' && <Detalhe key={nav.sid} {...{ cur, pat, hoje, api, go, back }} />}
           {sc === 'pacientes' && <Pacientes {...{ patients, sessions, hoje, go, uid }} />}
           {sc === 'pacienteForm' && <PacienteForm {...{ nav, pat, api, setNav, back, sessions, hoje, setStack, setAnim }} />}
           {sc === 'ficha' && <Ficha {...{ p: pat[nav.pid], sessions, hoje, go }} />}
           {sc === 'pagamentos' && <Pagamentos {...{ payMonth, setPayMonth, sessions, pat, pName, hoje, api }} />}
+          </>}
         </div>
       </div>
 
@@ -299,6 +459,7 @@ function Main({ uid }) {
           return <button key={k} className="tab" onClick={() => tab(k)} aria-current={on ? 'page' : undefined}><Ico on={on} />{l}</button>
         })}
       </nav>
+      <Desfazer undo={undo} onClose={fecharUndo} />
     </>
   )
 }
@@ -458,7 +619,7 @@ function Calendario({ month, setMonth, selected, onPick, hoje, sessions }) {
 }
 
 // ---------- nova sessão / remarcar ----------
-function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, tab }) {
+function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, fimNova }) {
   const orig = nav.replaces ? sessions.find((s) => s.id === nav.replaces) : null
   const d0 = nav.day || orig?.date || hoje
   const [pid, setPid] = useState(nav.pid || orig?.pid || null)
@@ -490,7 +651,7 @@ function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, tab }) {
     setSaving(true)
     await api.addSessions(finalDays.map((d) => ({ pid, date: d, time, mode, price: Number(p?.price) || 0 })), nav.replaces)
     setDay(finalDays[0])
-    tab('agenda')
+    fimNova()
   }
 
   return (
@@ -538,7 +699,7 @@ function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, tab }) {
 function Detalhe({ cur, pat, hoje, api, go, back }) {
   const [note, setNote] = useState(cur?.note || '')
   const [saved, setSaved] = useState(true)
-  const [confirm, setConfirm] = useState(false)
+  const [festa, setFesta] = useState(0)
   useEffect(() => {
     if (saved || !cur) return
     const t = setTimeout(() => { api.updateSession(cur.id, { note }); setSaved(true) }, 700)
@@ -564,7 +725,8 @@ function Detalhe({ cur, pat, hoje, api, go, back }) {
       )}
       {cobravel(cur) && (
         <Section head="Pagamento">
-          <Seg big label="Pagamento" value={!!cur.paid} onChange={(v) => api.updateSession(cur.id, { paid: v })} options={[[false, 'Pendente'], [true, 'Pago']]} />
+          <Seg big label="Pagamento" value={!!cur.paid} onChange={(v) => { if (v && !cur.paid) { setFesta(Date.now()); navigator.vibrate?.(12) } api.updateSession(cur.id, { paid: v }) }} options={[[false, 'Pendente'], [true, 'Pago']]} />
+          {festa > 0 && cur.paid && <div key={festa} className="pago-ok" role="status"><CheckAnim size={20} /> Pagamento registrado</div>}
         </Section>
       )}
       <Section head="Como foi a sessão" right={<span aria-live="polite" style={{ color: saved ? 'var(--text2)' : 'var(--accent)' }}>{saved ? 'Salvo' : 'Salvando…'}</span>}>
@@ -574,9 +736,8 @@ function Detalhe({ cur, pat, hoje, api, go, back }) {
       </Section>
       <div className="group">
         <button className="row action" onClick={() => go('nova', { replaces: cur.id, pid: cur.pid, day: cur.date >= hoje ? cur.date : hoje, k: Date.now() })}>Remarcar</button>
-        <button className="row danger" onClick={() => setConfirm(true)}>Cancelar sessão</button>
+        <button className="row danger" onClick={() => { api.deleteSession({ ...cur, note }); back() }}>Apagar sessão</button>
       </div>
-      {confirm && <Sheet title="Apagar esta sessão da agenda?" text="A anotação dela também será apagada." action="Apagar sessão" onConfirm={async () => { await api.deleteSession(cur.id); back() }} onClose={() => setConfirm(false)} />}
     </>
   )
 }
@@ -726,6 +887,17 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) 
   const prev = futuras.reduce((t, s) => t + price(s), 0)
   const [dir, setDir] = useState('')
   const mudar = (k) => { setDir(k > 0 ? 'slide-next' : 'slide-prev'); setPayMonth(ymAdd(payMonth, k)) }
+  // Quem acabou de pagar fica um instante na lista com um check, e some deslizando.
+  const [pagos, setPagos] = useState({})
+  const [pulso, setPulso] = useState(0)
+  const marcarPago = (pid, l) => {
+    const total = l.reduce((t, s) => t + price(s), 0)
+    setPagos((x) => ({ ...x, [pid]: { l, total } }))
+    setPulso(Date.now())
+    setTimeout(() => setPagos((x) => { const n = { ...x }; delete n[pid]; return n }), 1300)
+    api.payMany(l.map((s) => s.id), primeiro(pName(pid)))
+  }
+  const quem = [...new Set([...Object.keys(porP), ...Object.keys(pagos)])].sort((a, b) => pName(a).localeCompare(pName(b), 'pt-BR'))
   return (
     <>
       <div className="week-head">
@@ -740,25 +912,28 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) 
           {feitas.length} {feitas.length === 1 ? 'sessão cobrada' : 'sessões cobradas'} até hoje{futuras.length ? ` e ${futuras.length} ainda agendadas (previsão de mais ${brl(prev)}).` : '.'}{nFaltas || nDesm ? ` No mês: ${nFaltas} ${nFaltas === 1 ? 'falta' : 'faltas'} e ${nDesm} ${nDesm === 1 ? 'desmarcação' : 'desmarcações'}.` : ''}
         </>}>
           <div className="stats">
-            <div className="stat main"><span>Recebido</span><b>{brl(rec)}</b></div>
-            <div className="stat warn"><span>A receber</span><b>{brl(pen)}</b></div>
+            <div key={pulso} className={'stat main' + (pulso ? ' pulso' : '')}><span>Recebido</span><b><Contador value={rec} fmt={brl} /></b></div>
+            <div className="stat warn"><span>A receber</span><b><Contador value={pen} fmt={brl} /></b></div>
           </div>
         </Section>
         <Section head="Quem está devendo">
           <div className="group">
-            {Object.keys(porP).map((pid) => {
-              const l = porP[pid]
+            {quem.map((pid) => {
+              const pago = pagos[pid] && !porP[pid]
+              const l = porP[pid] || pagos[pid].l
               return (
-                <div key={pid} className="row">
+                <div key={pid} className={'row' + (pago ? ' saindo' : '')}>
                   <span className="row-main">
                     <span className="row-title" style={{ fontWeight: 600 }}>{pName(pid)}</span>
                     <span className="row-sub">{l.length} {l.length > 1 ? 'sessões' : 'sessão'} ({l.map((s) => curto(s.date)).join(', ')}) · {brl(l.reduce((t, s) => t + price(s), 0))}</span>
                   </span>
-                  <button onClick={() => api.payMany(l.map((s) => s.id))} className="btn tinted small">Marcar pago</button>
+                  {pago
+                    ? <span className="pago-ok"><CheckAnim size={22} /> Pago</span>
+                    : <button onClick={() => marcarPago(pid, l)} className="btn tinted small">Marcar pago</button>}
                 </div>
               )
             })}
-            {Object.keys(porP).length === 0 && <div className="row"><span className="row-title" style={{ color: feitas.length ? 'var(--ok-fg)' : 'var(--text2)', fontSize: 15 }}>{feitas.length ? 'Tudo em dia neste mês.' : 'Nenhuma sessão realizada neste mês ainda.'}</span></div>}
+            {quem.length === 0 && <div className="row"><span className="row-title" style={{ color: feitas.length ? 'var(--ok-fg)' : 'var(--text2)', fontSize: 15 }}>{feitas.length ? 'Tudo em dia neste mês.' : 'Nenhuma sessão realizada neste mês ainda.'}</span></div>}
           </div>
         </Section>
       </div>
