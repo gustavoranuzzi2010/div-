@@ -279,6 +279,7 @@ function Login() {
   return (
     <form onSubmit={entrar} className="login">
       <div>
+        <img className="logo" src={`${import.meta.env.BASE_URL}freud-192.png`} alt="" width="88" height="88" />
         <div className="wordmark">Divã</div>
         <p className="tagline">Sua agenda de consultório: sessões, anotações e pagamentos num só lugar.</p>
       </div>
