@@ -325,14 +325,21 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 .stat.pulso { animation: pulso .6s var(--ease); }
 @keyframes pulso { 40% { transform: scale(1.04); box-shadow: 0 6px 22px color-mix(in srgb, var(--fill) 45%, transparent); } }
 
-/* abertura: a salinha aparece e a tela se abre como cortina */
-.abertura { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center; }
-.abertura .cortina { position: absolute; top: 0; bottom: 0; width: 50.5%; background: var(--fill); animation: cortina .5s .4s cubic-bezier(.7, 0, .25, 1) both; }
-.abertura .cortina.l { left: 0; --x: -100%; }
-.abertura .cortina.r { right: 0; --x: 100%; }
-.abertura img { position: relative; width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 12px 40px rgba(20, 10, 40, .35); animation: salinha .9s var(--ease) both; }
-@keyframes cortina { to { transform: translateX(var(--x)); } }
-@keyframes salinha { 0% { opacity: 0; transform: scale(.82); } 30% { opacity: 1; transform: scale(1); } 45% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
+/* abertura: a tela vai se montando parte por parte (só quando o app abre) */
+.page.estreia > *, .page.estreia > .anim-fade > * { animation: monta .8s var(--ease) both; }
+.page.estreia > .anim-fade { animation: none; }
+.page.estreia > :nth-child(2) { animation-delay: 180ms; }
+.page.estreia > :nth-child(3) { animation-delay: 360ms; }
+.page.estreia > :nth-child(4), .page.estreia > .anim-fade > :nth-child(1) { animation-delay: 540ms; }
+.page.estreia > :nth-child(5), .page.estreia > .anim-fade > :nth-child(2) { animation-delay: 720ms; }
+.page.estreia > :nth-child(n+6) { animation-delay: 900ms; }
+.tabbar.estreia { animation: tabup .7s var(--ease) both; }
+@keyframes monta { from { opacity: 0; transform: translateY(26px); } }
+@keyframes tabup { from { transform: translateY(100%); } }
+.tabbar.estreia:not(.pronto) { transform: translateY(100%); animation: none; }
+.abertura { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center; background: var(--bg); animation: abSai .5s 1.5s var(--ease) forwards; }
+.abertura .wordmark span { display: inline-block; animation: monta .7s calc(.15s + var(--i) * .12s) var(--ease) both; }
+@keyframes abSai { to { opacity: 0; transform: scale(1.06); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }

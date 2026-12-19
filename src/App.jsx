@@ -233,21 +233,21 @@ export default function App() {
   return <Shell><Main uid={user.uid} /><Abertura /></Shell>
 }
 
-// Abertura: a salinha aparece no centro e a tela se abre como uma cortina (menos de 1 segundo, só ao abrir o app).
+const Shell = ({ children }) => <div className="shell">{children}</div>
+const Aviso = ({ texto }) => <div className="center-note anim-fade">{texto}</div>
+
+// Abertura: primeiro aparece o nome "Divã"; depois o app vai se montando parte por parte.
+const ABERTURA_MS = 1500
 function Abertura() {
   const [on, setOn] = useState(() => !semAnimacao())
-  useEffect(() => { if (!on) return; const t = setTimeout(() => setOn(false), 950); return () => clearTimeout(t) }, [on])
+  useEffect(() => { if (!on) return; const t = setTimeout(() => setOn(false), ABERTURA_MS + 500); return () => clearTimeout(t) }, [on])
   if (!on) return null
   return (
     <div className="abertura" aria-hidden="true">
-      <div className="cortina l" /><div className="cortina r" />
-      <img src="./sala-512.png" alt="" />
+      <div className="wordmark">{['D', 'i', 'v', 'ã'].map((l, i) => <span key={i} style={{ '--i': i }}>{l}</span>)}</div>
     </div>
   )
 }
-
-const Shell = ({ children }) => <div className="shell">{children}</div>
-const Aviso = ({ texto }) => <div className="center-note anim-fade">{texto}</div>
 
 // ---------- login ----------
 function Login() {
@@ -301,6 +301,12 @@ function Main({ uid }) {
   const [payMonth, setPayMonth] = useState(ym(todayKey()))
   const [erro, setErro] = useState('')
   const [loaded, setLoaded] = useState({ p: false, s: false })
+  // Abertura: quando os dados chegam pela primeira vez, a tela vai se montando parte por parte.
+  const [estreia, setEstreia] = useState(() => !semAnimacao())
+  const [nomeSaiu, setNomeSaiu] = useState(() => semAnimacao())
+  useEffect(() => { const t = setTimeout(() => setNomeSaiu(true), ABERTURA_MS); return () => clearTimeout(t) }, [])
+  const pronto = loaded.p && loaded.s && nomeSaiu
+  useEffect(() => { if (!pronto || !estreia) return; const t = setTimeout(() => setEstreia(false), 2200); return () => clearTimeout(t) }, [pronto, estreia])
   const mainRef = useRef(null)
   const touch = useRef(null)
   const hoje = todayKey()
@@ -435,7 +441,7 @@ function Main({ uid }) {
         {erro && <div role="alert" className="toast"><span style={{ flex: 1 }}>{erro}</span><button onClick={() => setErro('')}>OK</button></div>}
         {semRede && !erro && <div role="status" className="offline"><Svg size={16} sw={2.2}><path d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0M3 3l18 18" /></Svg><span>Sem internet. Você está vendo o que ficou guardado neste aparelho. O que mudar será enviado quando a conexão voltar.</span></div>}
 
-        <div key={pageKey} className={`page anim-${anim}`}>
+        <div key={pageKey} className={estreia ? `page${pronto ? ' estreia' : ''}` : `page anim-${anim}`}>
           <div className="large-title">
             {sub && sc === 'agenda' && <div className="eyebrow">{sub}</div>}
             <h1>{title}</h1>
@@ -453,7 +459,7 @@ function Main({ uid }) {
         </div>
       </div>
 
-      <nav className="tabbar" aria-label="Seções">
+      <nav className={'tabbar' + (estreia ? ' estreia' : '') + (pronto ? ' pronto' : '')} aria-label="Seções">
         {tabs.map(([k, l, Ico]) => {
           const on = activeTab === k
           return <button key={k} className="tab" onClick={() => tab(k)} aria-current={on ? 'page' : undefined}><Ico on={on} />{l}</button>
