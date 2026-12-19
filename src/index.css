@@ -395,3 +395,14 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 .sheet-card .group { border-radius: 22px; background: var(--surface); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--glass-edge); }
 .sheet-card .group .row { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .aurora i { animation: none !important; } .sk::after { animation: none !important; } }
+
+/* certinho feito à mão que se desenha */
+.check-mao { flex-shrink: 0; overflow: visible; }
+.check-mao path { fill: none; stroke: #3FA45B; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.check-mao .volta { stroke-width: 4; opacity: .55; animation: desenhaMao .5s cubic-bezier(.6, 0, .4, 1) forwards; }
+.check-mao .risco { stroke-width: 7; animation: desenhaMao .35s .42s cubic-bezier(.5, 0, .3, 1) forwards; }
+.check-mao.grande path { stroke: var(--accent); }
+@keyframes desenhaMao { to { stroke-dashoffset: 0; } }
+.feito { position: absolute; left: 50%; top: 42%; z-index: 40; width: 172px; margin-left: -86px; padding: 22px 12px 16px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-weight: 600; font-size: 15px; color: var(--text); background: var(--glass-forte); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--glass-edge); pointer-events: none; animation: feito 1.5s var(--ease) both; }
+@keyframes feito { 0% { opacity: 0; transform: translateY(-50%) scale(.85); } 14% { opacity: 1; transform: translateY(-50%) scale(1); } 82% { opacity: 1; transform: translateY(-50%) scale(1); } 100% { opacity: 0; transform: translateY(-50%) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .check-mao path { stroke-dashoffset: 0; } }

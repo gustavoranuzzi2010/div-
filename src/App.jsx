@@ -164,7 +164,7 @@ function Desfazer({ undo, onClose }) {
   if (!undo) return null
   return (
     <div key={undo.k} className="undo" role="status">
-      {undo.ok && <span className="undo-ok" aria-hidden="true"><Svg size={18} sw={2.8}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg></span>}
+      {undo.ok && <CheckAnim size={28} />}
       <span className="undo-text">{undo.text}</span>
       <button onClick={() => { undo.fn(); onClose() }}>Desfazer</button>
     </div>
@@ -195,13 +195,25 @@ function Contador({ value, fmt }) {
   return fmt(shown)
 }
 
-// Check que se desenha (feedback de pagamento).
-const CheckAnim = ({ size = 22 }) => (
-  <svg className="check-anim" aria-hidden="true" width={size} height={size} viewBox="0 0 24 24">
-    <circle cx="12" cy="12" r="11" />
-    <path d="M7 12.5l3.3 3.3L17.2 9" />
+// Certinho "feito à mão" que se desenha sozinho (combina com a abertura escrita à mão).
+const CheckAnim = ({ size = 22, grande }) => (
+  <svg className={'check-mao' + (grande ? ' grande' : '')} aria-hidden="true" width={size} height={size} viewBox="0 0 72 72">
+    <path className="volta" pathLength="1" d="M38 6C19 5 6 19 7 37c1 18 15 29 32 27 17-2 27-16 26-32C63 16 51 6 31 8" />
+    <path className="risco" pathLength="1" d="M20 37c4 3 8 8 12 13 6-12 14-23 24-31" />
   </svg>
 )
+
+// Confirmação no meio da tela: o certinho se desenha e some sozinho.
+function Feito({ feito, onClose }) {
+  useEffect(() => { if (!feito) return; const t = setTimeout(onClose, 1500); return () => clearTimeout(t) }, [feito, onClose])
+  if (!feito) return null
+  return (
+    <div key={feito.k} className="feito" role="status">
+      <CheckAnim size={84} grande />
+      <span>{feito.text}</span>
+    </div>
+  )
+}
 
 // Esqueleto cinza com o formato da tela, enquanto os dados chegam.
 function Esqueleto({ sc }) {
@@ -326,6 +338,8 @@ function Main({ uid }) {
   const [semRede, setSemRede] = useState(false)
   useEffect(() => { const t = setTimeout(() => setSemRede(desatualizado), desatualizado ? 1500 : 0); return () => clearTimeout(t) }, [desatualizado])
   const fecharUndo = useMemo(() => () => setUndo(null), [])
+  const [feito, setFeito] = useState(null)
+  const fecharFeito = useMemo(() => () => setFeito(null), [])
   const mostrarUndo = (text, fn, ok) => setUndo({ text, fn, ok, k: Date.now() })
 
   useEffect(() => {
@@ -364,6 +378,7 @@ function Main({ uid }) {
   }
 
   const api = {
+    feito: (text) => { navigator.vibrate?.(12); setFeito({ text, k: Date.now() }) },
     addPatient: async (p) => (await addDoc(collection(db, 'users', uid, 'patients'), { ...p, createdAt: serverTimestamp() })).id,
     updatePatient: (id, ch) => safe(updateDoc(pRef(id), ch)),
     deletePatient: (id) => {
@@ -467,6 +482,7 @@ function Main({ uid }) {
         })}
       </nav>
       <Desfazer undo={undo} onClose={fecharUndo} />
+      <Feito feito={feito} onClose={fecharFeito} />
     </>
   )
 }
@@ -657,6 +673,7 @@ function Nova({ nav, hoje, sessions, patients, api, go, back, setDay, fimNova })
     if (!ok) return
     setSaving(true)
     await api.addSessions(finalDays.map((d) => ({ pid, date: d, time, mode, price: Number(p?.price) || 0 })), nav.replaces)
+    api.feito(nav.replaces ? 'Sessão remarcada' : finalDays.length > 1 ? `${finalDays.length} sessões marcadas` : 'Sessão marcada')
     setDay(finalDays[0])
     fimNova()
   }
@@ -799,9 +816,10 @@ function PacienteForm({ nav, pat, api, setNav, back, sessions, hoje, setStack, s
     if (!ok) return
     setSaving(true)
     const data = { name: name.trim(), phone: phone.trim(), price: Number(String(price).replace(',', '.')) || 0, freq }
-    if (old) { await api.updatePatient(old.id, data); back(); return }
+    if (old) { await api.updatePatient(old.id, data); api.feito('Paciente salvo'); back(); return }
     const id = await api.addPatient(data).catch(() => null)
     if (!id) { setSaving(false); return }
+    api.feito('Paciente cadastrado')
     setAnim('pop')
     if (nav.fromNova) {
       // volta para "Nova sessão" já com o paciente escolhido
