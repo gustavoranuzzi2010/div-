@@ -409,6 +409,70 @@ div.pago-ok { padding: 8px 4px 0; animation: fade .3s var(--ease) both; }
 @keyframes feito { 0% { opacity: 0; transform: translateY(-50%) scale(.85); } 14% { opacity: 1; transform: translateY(-50%) scale(1); } 82% { opacity: 1; transform: translateY(-50%) scale(1); } 100% { opacity: 0; transform: translateY(-50%) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .check-mao path { stroke-dashoffset: 0; } }
 
+/* =========================================================
+   Cor por paciente: a mesma no bloco da agenda, na lista, na ficha e nos pagamentos.
+   Tons suaves; o nome sempre aparece junto, a cor nunca é a única pista.
+   ========================================================= */
+.cor-0 { --c-bg: #EAE2FA; --c-fg: #4F3596; }
+.cor-1 { --c-bg: #DDE9FA; --c-fg: #1F4F8F; }
+.cor-2 { --c-bg: #F9E0EA; --c-fg: #8C2F5B; }
+.cor-3 { --c-bg: #D8EFEC; --c-fg: #14595A; }
+.cor-4 { --c-bg: #F8E9CC; --c-fg: #70490B; }
+.cor-5 { --c-bg: #E3EDD6; --c-fg: #3F5A1E; }
+.cor-6 { --c-bg: #F9E1D8; --c-fg: #8A3B20; }
+.cor-7 { --c-bg: #E4E5EE; --c-fg: #434A6B; }
+@media (prefers-color-scheme: dark) {
+  .cor-0 { --c-bg: #372C52; --c-fg: #D3C3FF; }
+  .cor-1 { --c-bg: #21324D; --c-fg: #AECFFF; }
+  .cor-2 { --c-bg: #4A2636; --c-fg: #FFBBD5; }
+  .cor-3 { --c-bg: #1B3B3B; --c-fg: #9ADFD9; }
+  .cor-4 { --c-bg: #42341C; --c-fg: #F2D08F; }
+  .cor-5 { --c-bg: #2C3A20; --c-fg: #C3DFA0; }
+  .cor-6 { --c-bg: #472B22; --c-fg: #FFBFA8; }
+  .cor-7 { --c-bg: #2E3143; --c-fg: #C3C9E6; }
+}
+.avatar[class*="cor-"] { background: var(--c-bg); color: var(--c-fg); }
+.avatar.grande { width: 64px; height: 64px; font-size: 24px; margin-bottom: 10px; }
+.hero .who { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.hero .who .avatar { font-family: var(--sans); }
+
+/* agenda em blocos */
+.wday i { height: 4px; border-radius: 4px; transition: width .3s var(--ease); }
+.wday i.on { background: var(--accent); opacity: .55; }
+.blocos { display: flex; flex-direction: column; gap: 8px; }
+.bloco { width: 100%; min-height: 64px; padding: 11px 14px 11px 16px; border-radius: 18px; display: flex; align-items: center; gap: 12px; text-align: left; background: var(--c-bg); color: var(--c-fg); transition: transform .15s var(--ease); }
+.bloco:active { transform: scale(.98); }
+.bloco-nome { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.bloco-sub { font-size: 14px; }
+.bloco .badge { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--surface) 55%, transparent); }
+.bloco.past { background: color-mix(in srgb, var(--c-bg) 55%, transparent); }
+.bloco.current { box-shadow: 0 0 0 2px var(--c-fg); }
+.bloco.cancel { min-height: 46px; background: transparent; color: var(--text2); box-shadow: inset 0 0 0 1px var(--sep); }
+.bloco.cancel .bloco-nome { font-size: 15px; font-weight: 500; text-decoration: line-through; }
+.livres { display: flex; flex-wrap: wrap; gap: 8px; }
+.livre { min-height: 44px; padding: 0 14px 0 10px; border-radius: 99px; display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in srgb, var(--surface) 60%, transparent); transition: transform .15s var(--ease); }
+.livre:active { transform: scale(.95); }
+.livre.past { color: var(--text2); background: transparent; box-shadow: inset 0 0 0 1px var(--sep); }
+.blocos .now-line, .section > .now-line { background: none; padding: 0; }
+
+/* Freud nas telas vazias */
+.freud { display: block; width: 116px; height: auto; flex-shrink: 0; }
+.vazio { display: flex; align-items: center; gap: 16px; padding: 0 8px; font-size: 15px; line-height: 1.4; color: var(--text2); }
+.vazio b { display: block; font-family: var(--serif); font-size: 24px; line-height: 1.2; color: var(--text); margin-bottom: 4px; }
+.hero.calmo { position: relative; min-height: 116px; justify-content: center; padding-right: 138px; }
+.hero > .freud { position: absolute; right: 14px; bottom: 0; }
+
+/* pagamentos: um cartão só, com a parte já recebida */
+.caixa { background: var(--fill); color: #fff; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.caixa-nums { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 16px; }
+.caixa-nums span { display: flex; flex-direction: column; gap: 2px; }
+.caixa-nums small { font-size: 14px; font-weight: 500; }
+.caixa-nums b { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.caixa-nums span:first-child b { font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+.caixa-barra { height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .28); overflow: hidden; }
+.caixa-barra i { display: block; height: 100%; border-radius: 8px; background: #fff; transition: width .8s var(--ease); }
+.caixa.pulso { animation: pulso .6s var(--ease); }
+
 /* ---------- valor da sessão, avisos, bloqueio ---------- */
 .link { color: var(--accent); font-weight: 600; padding: 6px 0; }
 .search svg { flex-shrink: 0; }
@@ -424,7 +488,7 @@ input[type="date"].time-input { border: 0; background: var(--tint); color: var(-
 .codigo-caixa { padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
 /* ---------- computador: a agenda mostra a semana inteira ---------- */
-.grade { background: var(--surface); border-radius: 18px; padding: 6px 0; overflow: hidden; }
+.grade { background: var(--surface); border-radius: 18px; padding: 6px 0; }
 .grade-linha { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 50px; }
 .grade-linha + .grade-linha { border-top: .5px solid var(--sep); }
 .grade-hora { position: absolute; right: 100%; top: 14px; width: 56px; padding-right: 10px; text-align: right; font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
@@ -433,19 +497,17 @@ input[type="date"].time-input { border: 0; background: var(--tint); color: var(-
 .grade-dia.sel { background: color-mix(in srgb, var(--fill) 7%, transparent); }
 .grade-livre { flex: 1; min-height: 44px; border-radius: 10px; color: var(--accent); display: flex; align-items: center; justify-content: center; opacity: .35; }
 .grade-livre:hover, .grade-livre:focus-visible { opacity: 1; background: var(--tint); }
-.grade-sessao { flex: 1; min-height: 44px; border-radius: 10px; padding: 5px 8px; text-align: left; display: flex; flex-direction: column; gap: 1px; background: var(--tint); color: var(--accent); }
-.grade-sessao.ok { background: var(--ok-bg); color: var(--ok-fg); }
-.grade-sessao.warn { background: var(--warn-bg); color: var(--warn-fg); }
-.grade-sessao.bad { background: var(--bad-bg); color: var(--bad-fg); }
-.grade-sessao.mute { background: var(--mute-bg); color: var(--mute-fg); }
+.grade-sessao { flex: 1; min-height: 44px; border-radius: 10px; padding: 5px 8px; text-align: left; display: flex; flex-direction: column; gap: 1px; background: var(--c-bg); color: var(--c-fg); }
 .grade-sessao b { font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
 .grade-sessao small { font-size: 11px; }
+.grade-sessao.cancel { background: transparent; color: var(--text2); box-shadow: inset 0 0 0 1px var(--sep); }
 .grade-sessao.cancel b { text-decoration: line-through; }
 @media (min-width: 900px) {
   .shell { max-width: 1120px; }
   .page, .navbar-row { width: 100%; max-width: 592px; margin-left: auto; margin-right: auto; }
   .page[data-tela="agenda"] { max-width: 1120px; padding-left: 72px; padding-right: 24px; }
   .page[data-tela="agenda"] .hero { max-width: 520px; }
+  .scroller:has(.page[data-tela="agenda"]) .navbar-row { max-width: 1072px; }
   .tabbar.macio { left: 50%; right: auto; width: 480px; margin-left: -240px; }
   .undo { left: 50%; right: auto; width: 480px; margin-left: -240px; }
 }

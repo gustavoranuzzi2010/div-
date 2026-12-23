@@ -5,10 +5,10 @@ import { auth, db, configured } from './firebase.js'
 import { Ajustes, Bloqueio } from './Ajustes.jsx'
 import {
   DURACAO, HORAS, WDL, addDays, ativa, brl, byTime, chocam, choques, cobravel, comecou, credito, curto, devida, diaPago, diasEntre, faltam, fromMin,
-  iniciais, key, lerValor, longo, minutos, monday, mostrarValor, parse, payInfo, plural, presente, primeiro, proximasDaSerie, rotulo, semAcento,
+  key, lerValor, longo, minutos, monday, mostrarValor, parse, payInfo, plural, presente, primeiro, proximasDaSerie, rotulo, semAcento,
   terminou, toMin, wd, ym, ymAdd, ymNome,
 } from './regras.js'
-import { Badge, Certo, CheckAnim, Chev, Contador, Desfazer, Esqueleto, Feito, IcoAgenda, IcoPacientes, IcoPagamentos, Lupa, Mais, Section, Seg, Seta, Sheet, Svg, Voltar, semAnimacao } from './ui.jsx'
+import { Avatar, Badge, Certo, CheckAnim, Chev, Contador, Desfazer, Esqueleto, Feito, Freud, IcoAgenda, IcoPacientes, IcoPagamentos, Lupa, Mais, Section, Seg, Seta, Sheet, Svg, Voltar, semAnimacao } from './ui.jsx'
 
 // O visual (cores, fontes, animações) fica em index.css; as regras de agenda e pagamento, em regras.js.
 
@@ -78,6 +78,10 @@ function Login() {
     </form>
   )
 }
+
+// Cada paciente tem uma cor própria, dada pela ordem de cadastro (as 8 cores estão no index.css).
+const criadoEm = (p) => p.createdAt?.seconds ?? Infinity
+const coresDe = (patients) => Object.fromEntries([...patients].sort((a, b) => criadoEm(a) - criadoEm(b) || a.id.localeCompare(b.id)).map((p, i) => [p.id, i % 8]))
 
 // ---------- app principal ----------
 function useAgora() {
@@ -166,6 +170,7 @@ function Main({ uid }) {
 
   const pat = useMemo(() => Object.fromEntries(patients.map((p) => [p.id, p])), [patients])
   const pName = (id) => pat[id]?.name || 'Paciente removido'
+  const cores = useMemo(() => coresDe(patients), [patients])
   const pRef = (id) => doc(db, 'users', uid, 'patients', id)
   const sRef = (id) => doc(db, 'users', uid, 'sessions', id)
 
@@ -328,17 +333,18 @@ function Main({ uid }) {
         <div key={pageKey} data-tela={sc} className={estreia ? `page${pronto ? ' estreia' : ' oculta'}` : `page anim-${anim}`}>
           <div className="large-title">
             {sub && sc === 'agenda' && <div className="eyebrow">{sub}</div>}
+            {sc === 'ficha' && pat[nav.pid] && <Avatar nome={title} cor={cores[nav.pid]} grande />}
             <h1>{title}</h1>
             {sub && sc !== 'agenda' && <div className="sub">{sub}</div>}
           </div>
           {!(loaded.p && loaded.s) ? <Esqueleto sc={sc} /> : <>
-          {sc === 'agenda' && <Agenda {...{ day, setDay, hoje, agora, sessions, pName, go }} />}
+          {sc === 'agenda' && <Agenda {...{ day, setDay, hoje, agora, sessions, pName, cores, go }} />}
           {sc === 'nova' && <Nova key={nav.k} {...{ nav, hoje, sessions, patients, pName, api, go, back, setDay, fimNova, rascunhos }} />}
           {sc === 'detalhe' && <Detalhe key={nav.sid} {...{ cur, pat, pName, hoje, agora, sessions, api, go, back }} />}
-          {sc === 'pacientes' && <Pacientes {...{ patients, sessions, agora, go }} />}
+          {sc === 'pacientes' && <Pacientes {...{ patients, sessions, agora, go, cores }} />}
           {sc === 'pacienteForm' && <PacienteForm key={nav.k} {...{ nav, pat, api, setNav, back, sessions, agora, stack, setStack, setAnim, rascunhos }} />}
           {sc === 'ficha' && <Ficha {...{ p: pat[nav.pid], pat, sessions, agora, hoje, go, api, setNav, setStack, setAnim }} />}
-          {sc === 'pagamentos' && <Pagamentos {...{ payMonth, setPayMonth, sessions, pat, pName, hoje, agora, api, go }} />}
+          {sc === 'pagamentos' && <Pagamentos {...{ payMonth, setPayMonth, sessions, pat, pName, cores, hoje, agora, api, go }} />}
           {sc === 'ajustes' && <Ajustes {...{ patients, sessions, pName, api, agora }} />}
           </>}
         </div>
@@ -370,7 +376,7 @@ function LinhaAgora({ txt }) {
   return <div className="now-line" aria-label={`Agora, ${txt}`}><span>{txt}</span><i /></div>
 }
 
-function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
+function Agenda({ day, setDay, hoje, agora, sessions, pName, cores, go }) {
   const largo = useLargo()
   const ws = monday(day)
   const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i))
@@ -391,28 +397,32 @@ function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
   const atual = isHoje ? times.find((t) => toMin(t) <= nowMin && nowMin < toMin(t) + DURACAO) : null
   const antesDe = isHoje && !atual ? times.find((t) => toMin(t) > nowMin) : null
 
-  const linhas = (t) => {
-    const list = doDia.filter((s) => s.time === t)
-    const passou = isHoje && toMin(t) + DURACAO <= nowMin
-    const eAgora = t === atual
-    const marca = t === antesDe || eAgora ? <LinhaAgora key={'agora-' + t} txt={nowTxt} /> : null
-    const livreBtn = (k, txt) => (
-      <button key={k} onClick={() => go('nova', { day, time: t })} className={'row slot free' + (passou ? ' past' : '')} aria-label={`${txt}: marcar sessão às ${t}`}>
-        <span className="slot-time">{t}</span><span className="row-title">{txt}</span><span className="plus"><Mais size={20} /></span>
-      </button>
-    )
-    if (!list.length) return [marca, livreBtn(t, 'Livre')]
-    const livre = !choques(doDia, day, t).length
-    return [marca, livre ? livreBtn(t + '-livre', 'Livre para encaixe') : null, ...list.map((s) => (
-      <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={'row slot' + (s.status === 'desmarcou' ? ' cancel past' : passou ? ' past' : '') + (eAgora && ativa(s) ? ' current' : '')}>
-        <span className="slot-time">{s.time}</span>
-        <span className="row-main">
-          <span className="row-title" style={{ fontWeight: 600 }}>{pName(s.pid)}</span>
-          <span className="row-sub">{s.status === 'desmarcou' ? 'Desmarcou' : s.status === 'faltou' ? 'Faltou' : `${s.mode} · ${s.note ? 'com anotação' : 'sem anotação'}`}</span>
-        </span>
-        <Badge s={s} agora={agora} />
-      </button>
-    ))]
+  // Um período do dia: sessões viram blocos na cor do paciente; horários livres seguidos ficam juntos, em botões pequenos.
+  const periodo = (lista) => {
+    const out = []
+    let livres = []
+    const fechar = () => { if (livres.length) out.push(<div key={'livres-' + livres[0].key} className="livres">{livres}</div>); livres = [] }
+    lista.forEach((t) => {
+      const list = doDia.filter((s) => s.time === t)
+      const passou = isHoje && toMin(t) + DURACAO <= nowMin
+      if (t === antesDe || t === atual) { fechar(); out.push(<LinhaAgora key={'agora-' + t} txt={nowTxt} />) }
+      if (list.length) fechar()
+      list.forEach((s) => out.push(
+        <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={`bloco cor-${cores[s.pid] ?? 0}` + (!ativa(s) ? ' cancel' : passou ? ' past' : '') + (t === atual && ativa(s) ? ' current' : '')}>
+          <span className="slot-time">{s.time}</span>
+          <span className="row-main">
+            <span className="bloco-nome">{pName(s.pid)}</span>
+            {ativa(s) && <span className="bloco-sub">{s.status === 'faltou' ? 'Faltou' : `${s.mode} · ${s.note ? 'com anotação' : 'sem anotação'}`}</span>}
+          </span>
+          <Badge s={s} agora={agora} />
+        </button>
+      ))
+      if (!choques(doDia, day, t).length) {
+        livres.push(<button key={t} onClick={() => go('nova', { day, time: t })} className={'livre' + (passou ? ' past' : '')} aria-label={`Livre: marcar sessão às ${t}`}><Mais size={15} />{t}</button>)
+      }
+    })
+    fechar()
+    return <div className="blocos">{out}</div>
   }
   const manha = times.filter((t) => toMin(t) < 13 * 60)
   const tarde = times.filter((t) => toMin(t) >= 13 * 60)
@@ -439,21 +449,22 @@ function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
             const c = sessions.filter((s) => s.date === d && ativa(s)).length
             return (
               <button key={d} onClick={() => setDay(d)} aria-pressed={d === day} aria-label={`${longo(d)}, ${plural(c, 'sessão', 'sessões')}`} className={'wday' + (d === hoje ? ' today' : '')}>
-                <small>{wd(d)}</small><b>{parse(d).getDate()}</b><i className={c ? 'on' : ''} />
+                <small>{wd(d)}</small><b>{parse(d).getDate()}</b><i className={c ? 'on' : ''} style={{ width: 5 + Math.max(0, Math.min(c, 8) - 1) * 3 }} />
               </button>
             )
           })}
         </div>
       </div>
 
-      {largo && <SemanaLarga {...{ week, day, hoje, agora, sessions, pName, go }} />}
+      {largo && <SemanaLarga {...{ week, day, hoje, agora, sessions, pName, cores, go }} />}
 
       {isHoje && (
-        <div className="hero">
+        <div className={'hero' + (emAndamento || proxima ? '' : ' calmo')}>
+          {!emAndamento && !proxima && <Freud />}
           {emAndamento ? (
             <>
               <span className="kicker">Em atendimento agora</span>
-              <span className="who">{pName(emAndamento.pid)}</span>
+              <span className="who"><Avatar nome={pName(emAndamento.pid)} cor={cores[emAndamento.pid]} />{pName(emAndamento.pid)}</span>
               <div className="progress" role="progressbar" aria-label="Tempo da sessão" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><div style={{ width: pct + '%' }} /></div>
               <div className="progress-legend"><span>{emAndamento.time}</span><span>faltam {toMin(emAndamento.time) + DURACAO - nowMin} min</span><span>{fromMin(toMin(emAndamento.time) + DURACAO)}</span></div>
               {proxima && <span className="meta">Depois: {primeiro(pName(proxima.pid))} às {proxima.time}</span>}
@@ -462,7 +473,7 @@ function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
           ) : proxima ? (
             <>
               <span className="kicker">Próxima sessão · {faltam(toMin(proxima.time) - nowMin)}</span>
-              <span className="who">{pName(proxima.pid)}</span>
+              <span className="who"><Avatar nome={pName(proxima.pid)} cor={cores[proxima.pid]} />{pName(proxima.pid)}</span>
               <span className="meta">{proxima.time} · {proxima.mode} · {plural(restantes, 'sessão', 'sessões')} ainda hoje</span>
               <button onClick={() => go('detalhe', { sid: proxima.id })} className="btn tinted small">Ver sessão</button>
             </>
@@ -478,8 +489,9 @@ function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
 
       {!largo && (
         <div key={day} className="anim-fade" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          <Section head="Manhã"><div className="group">{manha.map(linhas)}</div></Section>
-          <Section head="Tarde"><div className="group">{tarde.map(linhas)}{isHoje && !atual && !antesDe && <LinhaAgora txt={nowTxt} />}</div></Section>
+          {!isHoje && doDia.length === 0 && <div className="vazio"><Freud /><span><b>Dia livre</b>Toque num horário para marcar uma sessão.</span></div>}
+          <Section head="Manhã">{periodo(manha)}</Section>
+          <Section head="Tarde">{periodo(tarde)}{isHoje && !atual && !antesDe && <LinhaAgora txt={nowTxt} />}</Section>
         </div>
       )}
     </>
@@ -487,7 +499,7 @@ function Agenda({ day, setDay, hoje, agora, sessions, pName, go }) {
 }
 
 // No computador: a semana inteira de uma vez, um dia por coluna.
-function SemanaLarga({ week, day, hoje, agora, sessions, pName, go }) {
+function SemanaLarga({ week, day, hoje, agora, sessions, pName, cores, go }) {
   const daSemana = sessions.filter((s) => week.includes(s.date))
   const times = [...new Set([...HORAS, ...daSemana.map((s) => s.time)])].sort()
   return (
@@ -501,7 +513,7 @@ function SemanaLarga({ week, day, hoje, agora, sessions, pName, go }) {
             return (
               <div key={d} className={'grade-dia' + (d === day ? ' sel' : '') + (d === hoje ? ' hoje' : '')}>
                 {aqui.map((s) => (
-                  <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={`grade-sessao ${payInfo(s, agora).c}` + (ativa(s) ? '' : ' cancel')} aria-label={`${pName(s.pid)}, ${longo(d)}, ${t}, ${payInfo(s, agora).t}`}>
+                  <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={`grade-sessao cor-${cores[s.pid] ?? 0}` + (ativa(s) ? '' : ' cancel')} aria-label={`${pName(s.pid)}, ${longo(d)}, ${t}, ${payInfo(s, agora).t}`}>
                     <b>{pName(s.pid)}</b><small>{payInfo(s, agora).t}</small>
                   </button>
                 ))}
@@ -801,7 +813,7 @@ function DetalheSessao({ cur, pat, pName, hoje, agora, sessions, api, go, back }
 }
 
 // ---------- pacientes ----------
-function Pacientes({ patients, sessions, agora, go }) {
+function Pacientes({ patients, sessions, agora, go, cores }) {
   const [q, setQ] = useState('')
   const [verArquivados, setVerArquivados] = useState(false)
   const busca = semAcento(q)
@@ -812,7 +824,7 @@ function Pacientes({ patients, sessions, agora, go }) {
     const prox = p.archived ? null : sessions.find((s) => s.pid === p.id && presente(s) && !comecou(s, agora))
     return (
       <button key={p.id} onClick={() => go('ficha', { pid: p.id })} className="row inset">
-        <span className="avatar">{iniciais(p.name)}</span>
+        <Avatar nome={p.name} cor={cores[p.id]} />
         <span className="row-main">
           <span className="row-title">{p.name}</span>
           <span className="row-sub">{p.archived ? 'Arquivado' : p.freq}{prox ? ` · próxima: ${curto(prox.date)}, ${prox.time}` : ''}</span>
@@ -826,6 +838,7 @@ function Pacientes({ patients, sessions, agora, go }) {
       {patients.length > 5 && <label className="search"><Lupa /><input aria-label="Buscar paciente" placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
       {patients.length === 0 ? (
         <div className="empty">
+          <Freud />
           Nenhum paciente ainda. Cadastre o primeiro para começar a marcar sessões.
           <button onClick={() => go('pacienteForm')} className="btn tinted">Cadastrar paciente</button>
         </div>
@@ -982,7 +995,7 @@ function Ficha({ p, pat, sessions, agora, hoje, go, api, setNav, setStack, setAn
 // ---------- pagamentos ----------
 const valorDe = (s, pat) => Number(s.price ?? pat[s.pid]?.price) || 0
 
-function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, agora, api, go }) {
+function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, cores, hoje, agora, api, go }) {
   const doMes = sessions.filter((s) => ym(s.date) === payMonth)
   const feitas = doMes.filter((s) => cobravel(s) && terminou(s, agora))
   const futuras = doMes.filter((s) => presente(s) && !s.paid && !terminou(s, agora))
@@ -993,6 +1006,8 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, agora, 
   const rec = soma(sessions.filter((s) => s.paid && ym(diaPago(s)) === payMonth))
   const dividas = sessions.filter((s) => devida(s, agora))
   const creditos = sessions.filter(credito)
+  // A barra compara só as sessões do mês: quanto do que já aconteceu está pago.
+  const parteRecebida = soma(feitas) ? soma(feitas.filter((s) => s.paid)) / soma(feitas) : 0
   const porP = {}
   dividas.forEach((s) => { (porP[s.pid] = porP[s.pid] || []).push(s) })
   const [dir, setDir] = useState('')
@@ -1026,9 +1041,12 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, agora, 
           Recebido é o que foi pago neste mês. A receber soma todos os meses. {ymNome(payMonth).split(' ')[0]}: {plural(feitas.length, 'sessão realizada ou cobrada', 'sessões realizadas ou cobradas')}
           {futuras.length ? `, ${plural(futuras.length, 'ainda por vir', 'ainda por vir')} (mais ${brl(soma(futuras))})` : ''}{nFaltas ? `, ${plural(nFaltas, 'falta', 'faltas')}` : ''}{nDesm ? `, ${plural(nDesm, 'desmarcação', 'desmarcações')}` : ''}.
         </>}>
-          <div className="stats">
-            <div key={pulso} className={'stat main' + (pulso ? ' pulso' : '')}><span>Recebido</span><b><Contador value={rec} fmt={brl} /></b></div>
-            <div className="stat warn"><span>A receber</span><b><Contador value={soma(dividas)} fmt={brl} /></b></div>
+          <div key={pulso} className={'caixa' + (pulso ? ' pulso' : '')}>
+            <div className="caixa-nums">
+              <span><small>Recebido</small><b><Contador value={rec} fmt={brl} /></b></span>
+              <span><small>A receber</small><b><Contador value={soma(dividas)} fmt={brl} /></b></span>
+            </div>
+            <div className="caixa-barra" aria-hidden="true"><i style={{ width: `${parteRecebida * 100}%` }} /></div>
           </div>
         </Section>
       </div>
@@ -1041,6 +1059,7 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, agora, 
             return (
               <Fragment key={pid}>
                 <div className={'row' + (pago ? ' saindo' : '')}>
+                  <Avatar nome={pName(pid)} cor={cores[pid]} />
                   <button className="row-main" style={{ textAlign: 'left' }} disabled={!varias} aria-expanded={varias ? aberto === pid : undefined} onClick={() => setAberto(aberto === pid ? null : pid)}>
                     <span className="row-title" style={{ fontWeight: 600 }}>{pName(pid)}</span>
                     <span className="row-sub">{plural(l.length, 'sessão', 'sessões')} ({l.map((s) => quando(s.date)).join(', ')}) · {brl(soma(l))}</span>

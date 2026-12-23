@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { payInfo } from './regras.js'
+import { iniciais, payInfo } from './regras.js'
+import freud from './freud.svg'
 
 // Peças de tela usadas em todo o app.
 
@@ -41,6 +42,9 @@ export const Badge = ({ s, agora }) => {
   const st = p.c === 'tint' ? { background: 'var(--tint)', color: 'var(--accent)' } : { background: `var(--${p.c}-bg)`, color: `var(--${p.c}-fg)` }
   return <span className="badge" style={st}>{p.t}</span>
 }
+
+export const Avatar = ({ nome, cor, grande }) => <span className={`avatar cor-${cor ?? 0}${grande ? ' grande' : ''}`} aria-hidden="true">{iniciais(nome)}</span>
+export const Freud = () => <img className="freud" src={freud} alt="" width="116" height="112" />
 
 // Controle segmentado do iOS: a "pílula" branca desliza até a opção escolhida.
 export function Seg({ options, value, onChange, label, big }) {
