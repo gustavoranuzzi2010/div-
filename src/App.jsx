@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth'
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, writeBatch, serverTimestamp } from 'firebase/firestore'
 import { auth, db, configured } from './firebase.js'
+import freud from './freud.svg'
 
 // O visual (cores, fontes, animações) fica em index.css.
 
@@ -88,6 +89,13 @@ const Badge = ({ s, hoje }) => {
   const st = p.c === 'tint' ? { background: 'var(--tint)', color: 'var(--accent)' } : { background: `var(--${p.c}-bg)`, color: `var(--${p.c}-fg)` }
   return <span className="badge" style={st}>{p.t}</span>
 }
+
+// Cada paciente tem uma cor própria, dada pela ordem de cadastro (as 8 cores estão no index.css).
+const criadoEm = (p) => p.createdAt?.seconds ?? Infinity
+const coresDe = (patients) => Object.fromEntries([...patients].sort((a, b) => criadoEm(a) - criadoEm(b) || a.id.localeCompare(b.id)).map((p, i) => [p.id, i % 8]))
+const iniciais = (nome) => (nome || '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+const Avatar = ({ nome, cor, grande }) => <span className={`avatar cor-${cor ?? 0}${grande ? ' grande' : ''}`} aria-hidden="true">{iniciais(nome)}</span>
+const Freud = () => <img className="freud" src={freud} alt="" width="116" height="112" />
 
 // Controle segmentado do iOS: a "pílula" branca desliza até a opção escolhida.
 function Seg({ options, value, onChange, label, big }) {
@@ -353,6 +361,7 @@ function Main({ uid }) {
 
   const pat = useMemo(() => Object.fromEntries(patients.map((p) => [p.id, p])), [patients])
   const pName = (id) => pat[id]?.name || 'Paciente removido'
+  const cores = useMemo(() => coresDe(patients), [patients])
   const pRef = (id) => doc(db, 'users', uid, 'patients', id)
   const sRef = (id) => doc(db, 'users', uid, 'sessions', id)
   const safe = (p) => p.catch(() => setErro('Não foi possível salvar. Tente de novo.'))
@@ -461,17 +470,18 @@ function Main({ uid }) {
         <div key={pageKey} className={estreia ? `page${pronto ? ' estreia' : ' oculta'}` : `page anim-${anim}`}>
           <div className="large-title">
             {sub && sc === 'agenda' && <div className="eyebrow">{sub}</div>}
+            {sc === 'ficha' && pat[nav.pid] && <Avatar nome={title} cor={cores[nav.pid]} grande />}
             <h1>{title}</h1>
             {sub && sc !== 'agenda' && <div className="sub">{sub}</div>}
           </div>
           {!(loaded.p && loaded.s) ? <Esqueleto sc={sc} /> : <>
-          {sc === 'agenda' && <Agenda {...{ day, setDay, hoje, sessions, pName, go }} />}
+          {sc === 'agenda' && <Agenda {...{ day, setDay, hoje, sessions, pName, cores, go }} />}
           {sc === 'nova' && <Nova key={nav.k || 'n'} {...{ nav, hoje, sessions, patients, api, go, back, setDay, fimNova }} />}
           {sc === 'detalhe' && <Detalhe key={nav.sid} {...{ cur, pat, hoje, api, go, back }} />}
-          {sc === 'pacientes' && <Pacientes {...{ patients, sessions, hoje, go, uid }} />}
+          {sc === 'pacientes' && <Pacientes {...{ patients, sessions, hoje, go, cores }} />}
           {sc === 'pacienteForm' && <PacienteForm {...{ nav, pat, api, setNav, back, sessions, hoje, setStack, setAnim }} />}
           {sc === 'ficha' && <Ficha {...{ p: pat[nav.pid], sessions, hoje, go }} />}
-          {sc === 'pagamentos' && <Pagamentos {...{ payMonth, setPayMonth, sessions, pat, pName, hoje, api }} />}
+          {sc === 'pagamentos' && <Pagamentos {...{ payMonth, setPayMonth, sessions, pat, pName, cores, hoje, api }} />}
           </>}
         </div>
       </div>
@@ -489,7 +499,7 @@ function Main({ uid }) {
 }
 
 // ---------- agenda ----------
-function Agenda({ day, setDay, hoje, sessions, pName, go }) {
+function Agenda({ day, setDay, hoje, sessions, pName, cores, go }) {
   const ws = monday(day)
   const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i))
   const doDia = sessions.filter((s) => s.date === day)
@@ -513,28 +523,32 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
   const antesDe = isHoje && !atual ? times.find((t) => toMin(t) > nowMin) : null
   const Agora = () => <div className="now-line" aria-label={`Agora, ${nowTxt}`}><span>{nowTxt}</span><i /></div>
 
-  const linhas = (t) => {
-    const list = doDia.filter((s) => s.time === t)
-    const passou = isHoje && toMin(t) + DURACAO <= nowMin
-    const eAgora = t === atual
-    const marca = t === antesDe || eAgora ? <Agora key={'agora-' + t} /> : null
-    const livreBtn = (k, txt) => (
-      <button key={k} onClick={() => go('nova', { day, time: t, k: Date.now() })} className={'row slot free' + (passou ? ' past' : '')} aria-label={`${txt}: marcar sessão às ${t}`}>
-        <span className="slot-time">{t}</span><span className="row-title">{txt}</span><span className="plus"><Mais size={20} /></span>
-      </button>
-    )
-    if (!list.length) return [marca, livreBtn(t, 'Livre')]
-    const livre = list.every((s) => s.status === 'desmarcou')
-    return [marca, livre ? livreBtn(t + '-livre', 'Livre para encaixe') : null, ...list.map((s) => (
-      <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={'row slot' + (s.status === 'desmarcou' ? ' cancel past' : passou ? ' past' : '') + (eAgora ? ' current' : '')}>
-        <span className="slot-time">{s.time}</span>
-        <span className="row-main">
-          <span className="row-title" style={{ fontWeight: 600 }}>{pName(s.pid)}</span>
-          <span className="row-sub">{s.status === 'desmarcou' ? 'Desmarcou' : s.status === 'faltou' ? 'Faltou' : `${s.mode} · ${s.note ? 'com anotação' : 'sem anotação'}`}</span>
-        </span>
-        <Badge s={s} hoje={hoje} />
-      </button>
-    ))]
+  // Um período do dia: sessões viram blocos na cor do paciente; horários livres seguidos ficam juntos, em botões pequenos.
+  const periodo = (lista) => {
+    const out = []
+    let livres = []
+    const fechar = () => { if (livres.length) out.push(<div key={'livres-' + livres[0].key} className="livres">{livres}</div>); livres = [] }
+    lista.forEach((t) => {
+      const list = doDia.filter((s) => s.time === t)
+      const passou = isHoje && toMin(t) + DURACAO <= nowMin
+      if (t === antesDe || t === atual) { fechar(); out.push(<Agora key={'agora-' + t} />) }
+      if (list.length) fechar()
+      list.forEach((s) => out.push(
+        <button key={s.id} onClick={() => go('detalhe', { sid: s.id })} className={`bloco cor-${cores[s.pid] ?? 0}` + (s.status === 'desmarcou' ? ' cancel' : passou ? ' past' : '') + (t === atual ? ' current' : '')}>
+          <span className="slot-time">{s.time}</span>
+          <span className="row-main">
+            <span className="bloco-nome">{pName(s.pid)}</span>
+            {s.status !== 'desmarcou' && <span className="bloco-sub">{s.status === 'faltou' ? 'Faltou' : `${s.mode} · ${s.note ? 'com anotação' : 'sem anotação'}`}</span>}
+          </span>
+          <Badge s={s} hoje={hoje} />
+        </button>
+      ))
+      if (list.every((s) => s.status === 'desmarcou')) {
+        livres.push(<button key={t} onClick={() => go('nova', { day, time: t, k: Date.now() })} className={'livre' + (passou ? ' past' : '')} aria-label={`Livre: marcar sessão às ${t}`}><Mais size={15} />{t}</button>)
+      }
+    })
+    fechar()
+    return <div className="blocos">{out}</div>
   }
   const manha = times.filter((t) => toMin(t) < 13 * 60)
   const tarde = times.filter((t) => toMin(t) >= 13 * 60)
@@ -561,7 +575,7 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
             const c = sessions.filter((s) => s.date === d && ativa(s)).length
             return (
               <button key={d} onClick={() => setDay(d)} aria-pressed={d === day} aria-label={`${longo(d)}, ${c} ${c === 1 ? 'sessão' : 'sessões'}`} className={'wday' + (d === hoje ? ' today' : '')}>
-                <small>{wd(d)}</small><b>{parse(d).getDate()}</b><i className={c ? 'on' : ''} />
+                <small>{wd(d)}</small><b>{parse(d).getDate()}</b><i className={c ? 'on' : ''} style={{ width: 5 + Math.max(0, Math.min(c, 8) - 1) * 3 }} />
               </button>
             )
           })}
@@ -569,11 +583,12 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
       </div>
 
       {isHoje && (
-        <div className="hero">
+        <div className={'hero' + (emAndamento || proxima ? '' : ' calmo')}>
+          {!emAndamento && !proxima && <Freud />}
           {emAndamento ? (
             <>
               <span className="kicker">Em atendimento agora</span>
-              <span className="who">{pName(emAndamento.pid)}</span>
+              <span className="who"><Avatar nome={pName(emAndamento.pid)} cor={cores[emAndamento.pid]} />{pName(emAndamento.pid)}</span>
               <div className="progress" role="progressbar" aria-label="Tempo da sessão" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><div style={{ width: pct + '%' }} /></div>
               <div className="progress-legend"><span>{emAndamento.time}</span><span>faltam {toMin(emAndamento.time) + DURACAO - nowMin} min</span><span>{fromMin(toMin(emAndamento.time) + DURACAO)}</span></div>
               {proxima && <span className="meta">Depois: {primeiro(pName(proxima.pid))} às {proxima.time}</span>}
@@ -582,7 +597,7 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
           ) : proxima ? (
             <>
               <span className="kicker">Próxima sessão · {faltam(toMin(proxima.time) - nowMin)}</span>
-              <span className="who">{pName(proxima.pid)}</span>
+              <span className="who"><Avatar nome={pName(proxima.pid)} cor={cores[proxima.pid]} />{pName(proxima.pid)}</span>
               <span className="meta">{proxima.time} · {proxima.mode} · {restantes} {restantes === 1 ? 'sessão' : 'sessões'} ainda hoje</span>
               <button onClick={() => go('detalhe', { sid: proxima.id })} className="btn tinted small">Ver sessão</button>
             </>
@@ -597,8 +612,9 @@ function Agenda({ day, setDay, hoje, sessions, pName, go }) {
       )}
 
       <div key={day} className="anim-fade" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-        <Section head="Manhã"><div className="group">{manha.map(linhas)}</div></Section>
-        <Section head="Tarde"><div className="group">{tarde.map(linhas)}{isHoje && !atual && !antesDe && <Agora />}</div></Section>
+        {!isHoje && doDia.length === 0 && <div className="vazio"><Freud /><span><b>Dia livre</b>Toque num horário para marcar uma sessão.</span></div>}
+        <Section head="Manhã">{periodo(manha)}</Section>
+        <Section head="Tarde">{periodo(tarde)}{isHoje && !atual && !antesDe && <Agora />}</Section>
       </div>
     </>
   )
@@ -768,7 +784,7 @@ function Detalhe({ cur, pat, hoje, api, go, back }) {
 }
 
 // ---------- pacientes ----------
-function Pacientes({ patients, sessions, hoje, go }) {
+function Pacientes({ patients, sessions, hoje, go, cores }) {
   const [q, setQ] = useState('')
   const list = patients.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
@@ -776,6 +792,7 @@ function Pacientes({ patients, sessions, hoje, go }) {
       {patients.length > 5 && <label className="search"><Lupa /><input aria-label="Buscar paciente" placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
       {patients.length === 0 ? (
         <div className="empty">
+          <Freud />
           Nenhum paciente ainda. Cadastre o primeiro para começar a marcar sessões.
           <button onClick={() => go('pacienteForm', {})} className="btn tinted">Cadastrar paciente</button>
         </div>
@@ -785,7 +802,7 @@ function Pacientes({ patients, sessions, hoje, go }) {
             const prox = sessions.find((s) => s.pid === p.id && s.date >= hoje)
             return (
               <button key={p.id} onClick={() => go('ficha', { pid: p.id })} className="row inset">
-                <span className="avatar">{p.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')}</span>
+                <Avatar nome={p.name} cor={cores[p.id]} />
                 <span className="row-main">
                   <span className="row-title">{p.name}</span>
                   <span className="row-sub">{p.freq}{prox ? ` · próxima: ${curto(prox.date)}, ${prox.time}` : ''}</span>
@@ -899,7 +916,7 @@ function Ficha({ p, sessions, hoje, go }) {
 }
 
 // ---------- pagamentos ----------
-function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) {
+function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, cores, hoje, api }) {
   const doMes = sessions.filter((s) => ym(s.date) === payMonth)
   const passadas = doMes.filter((s) => s.date <= hoje)
   const feitas = passadas.filter(cobravel)
@@ -937,9 +954,12 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) 
         <Section foot={<>
           {feitas.length} {feitas.length === 1 ? 'sessão cobrada' : 'sessões cobradas'} até hoje{futuras.length ? ` e ${futuras.length} ainda agendadas (previsão de mais ${brl(prev)}).` : '.'}{nFaltas || nDesm ? ` No mês: ${nFaltas} ${nFaltas === 1 ? 'falta' : 'faltas'} e ${nDesm} ${nDesm === 1 ? 'desmarcação' : 'desmarcações'}.` : ''}
         </>}>
-          <div className="stats">
-            <div key={pulso} className={'stat main' + (pulso ? ' pulso' : '')}><span>Recebido</span><b><Contador value={rec} fmt={brl} /></b></div>
-            <div className="stat warn"><span>A receber</span><b><Contador value={pen} fmt={brl} /></b></div>
+          <div key={pulso} className={'caixa' + (pulso ? ' pulso' : '')}>
+            <div className="caixa-nums">
+              <span><small>Recebido</small><b><Contador value={rec} fmt={brl} /></b></span>
+              <span><small>A receber</small><b><Contador value={pen} fmt={brl} /></b></span>
+            </div>
+            <div className="caixa-barra" aria-hidden="true"><i style={{ width: `${rec + pen ? (rec / (rec + pen)) * 100 : 0}%` }} /></div>
           </div>
         </Section>
         <Section head="Quem está devendo">
@@ -949,6 +969,7 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, hoje, api }) 
               const l = porP[pid] || pagos[pid].l
               return (
                 <div key={pid} className={'row' + (pago ? ' saindo' : '')}>
+                  <Avatar nome={pName(pid)} cor={cores[pid]} />
                   <span className="row-main">
                     <span className="row-title" style={{ fontWeight: 600 }}>{pName(pid)}</span>
                     <span className="row-sub">{l.length} {l.length > 1 ? 'sessões' : 'sessão'} ({l.map((s) => curto(s.date)).join(', ')}) · {brl(l.reduce((t, s) => t + price(s), 0))}</span>
