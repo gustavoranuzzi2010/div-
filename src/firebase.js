@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, connectAuthEmulator } from 'firebase/auth'
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator } from 'firebase/firestore'
+import { getAuth, connectAuthEmulator, signOut } from 'firebase/auth'
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore'
 import { firebaseConfig } from './config.js'
 
 // Modo de teste local (só usado no desenvolvimento, nunca no site publicado).
@@ -16,4 +16,22 @@ export const db = configured
 if (EMU) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectFirestoreEmulator(db, '127.0.0.1', 8080)
+}
+
+// Apaga os dados guardados no aparelho. Se outra aba estiver usando, tenta de novo na próxima abertura.
+const LIMPAR = 'diva-limpar'
+if (db && localStorage.getItem(LIMPAR)) clearIndexedDbPersistence(db).then(() => localStorage.removeItem(LIMPAR)).catch(() => {})
+
+// Sai da conta e limpa o aparelho. Devolve false, sem sair, se há mudança que ainda não chegou ao servidor.
+export async function sairDaConta(forcar) {
+  if (!forcar) {
+    const enviado = await Promise.race([waitForPendingWrites(db).then(() => true, () => false), new Promise((r) => { setTimeout(() => r(false), 4000) })])
+    if (!enviado) return false
+  }
+  localStorage.setItem(LIMPAR, '1')
+  localStorage.removeItem('diva-bloqueio')
+  await signOut(auth)
+  try { await terminate(db); await clearIndexedDbPersistence(db); localStorage.removeItem(LIMPAR) } catch { /* fica para a próxima abertura */ }
+  location.reload()
+  return true
 }
