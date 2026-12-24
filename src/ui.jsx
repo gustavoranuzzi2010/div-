@@ -15,6 +15,7 @@ export const Chev = () => <Svg size={16} sw={2.6} className="chev"><path d="M9 5
 export const Mais = ({ size = 24 }) => <Svg size={size} sw={2.2}><path d="M12 5v14M5 12h14" /></Svg>
 export const Lupa = () => <Svg size={18} sw={2.2}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></Svg>
 export const Certo = () => <Svg size={20} sw={2.6} className="check"><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>
+export const IcoConta = () => <Svg size={25} sw={1.9}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3" /><path d="M6.3 18.8c1-2.6 3.1-3.9 5.7-3.9s4.7 1.3 5.7 3.9" /></Svg>
 export const IcoAgenda = ({ on }) => (
   <Svg size={26} sw={1.8}>
     <rect x="3.5" y="5" width="17" height="15.5" rx="3.5" fill={on ? 'currentColor' : 'none'} fillOpacity={on ? 0.16 : 0} />
