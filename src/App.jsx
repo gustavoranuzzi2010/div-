@@ -8,7 +8,7 @@ import {
   key, lerValor, longo, minutos, monday, mostrarValor, parse, payInfo, plural, presente, primeiro, proximasDaSerie, rotulo, semAcento,
   terminou, toMin, wd, ym, ymAdd, ymNome,
 } from './regras.js'
-import { Avatar, Badge, Certo, CheckAnim, Chev, Contador, Desfazer, Esqueleto, Feito, Freud, IcoAgenda, IcoPacientes, IcoPagamentos, Lupa, Mais, Section, Seg, Seta, Sheet, Svg, Voltar, semAnimacao } from './ui.jsx'
+import { Avatar, Badge, Certo, CheckAnim, Chev, Contador, Desfazer, Esqueleto, Feito, Freud, IcoAgenda, IcoConta, IcoPacientes, IcoPagamentos, Lupa, Mais, Section, Seg, Seta, Sheet, Svg, Voltar, semAnimacao } from './ui.jsx'
 
 // O visual (cores, fontes, animações) fica em index.css; as regras de agenda e pagamento, em regras.js.
 
@@ -79,9 +79,16 @@ function Login() {
   )
 }
 
-// Cada paciente tem uma cor própria, dada pela ordem de cadastro (as 8 cores estão no index.css).
+// Cada paciente tem uma cor própria, guardada no cadastro (as 8 cores estão no index.css).
+// Cadastros antigos, sem cor guardada, usam a da ordem de cadastro até ela ser gravada.
 const criadoEm = (p) => p.createdAt?.seconds ?? Infinity
-const coresDe = (patients) => Object.fromEntries([...patients].sort((a, b) => criadoEm(a) - criadoEm(b) || a.id.localeCompare(b.id)).map((p, i) => [p.id, i % 8]))
+const coresDe = (patients) => Object.fromEntries([...patients].sort((a, b) => criadoEm(a) - criadoEm(b) || a.id.localeCompare(b.id)).map((p, i) => [p.id, p.cor ?? i % 8]))
+// Paciente novo recebe a cor menos usada.
+const corNova = (cores) => {
+  const usos = Array(8).fill(0)
+  Object.values(cores).forEach((c) => { usos[c]++ })
+  return usos.indexOf(Math.min(...usos))
+}
 
 // ---------- app principal ----------
 function useAgora() {
@@ -172,6 +179,16 @@ function Main({ uid }) {
   const pName = (id) => pat[id]?.name || 'Paciente removido'
   const cores = useMemo(() => coresDe(patients), [patients])
   const pRef = (id) => doc(db, 'users', uid, 'patients', id)
+  // Grava uma vez a cor de quem ainda não tem, para ela não mudar quando outro paciente for excluído.
+  const corGravada = useRef(new Set())
+  useEffect(() => {
+    if (!loaded.p || cache.p) return // só com a lista completa do servidor
+    const semCor = patients.filter((p) => p.cor == null && !corGravada.current.has(p.id))
+    if (!semCor.length) return
+    const b = writeBatch(db)
+    semCor.forEach((p) => { corGravada.current.add(p.id); b.update(doc(db, 'users', uid, 'patients', p.id), { cor: cores[p.id] }) })
+    b.commit().catch(() => {}) // se falhar, tenta de novo na próxima abertura
+  }, [loaded.p, cache.p, patients, cores, uid])
   const sRef = (id) => doc(db, 'users', uid, 'sessions', id)
 
   const go = (screen, extra = {}) => { setAnim('push'); setStack((s) => [...s, nav]); setNav({ screen, k: Date.now(), ...extra }) }
@@ -227,7 +244,7 @@ function Main({ uid }) {
     feito: (text) => { navigator.vibrate?.(12); setFeito({ text, k: Date.now() }) },
     addPatient: async (p) => {
       const ref = doc(collection(db, 'users', uid, 'patients'))
-      return (await grava(setDoc(ref, { ...p, createdAt: serverTimestamp() }))) ? ref.id : null
+      return (await grava(setDoc(ref, { ...p, cor: corNova(cores), createdAt: serverTimestamp() }))) ? ref.id : null
     },
     // reajustar = sessões já marcadas que passam para o valor novo
     updatePatient: (id, ch, reajustar = []) => lote([(b) => b.update(pRef(id), ch), ...reajustar.map((s) => (b) => b.update(sRef(s.id), { price: ch.price }))]),
@@ -321,6 +338,7 @@ function Main({ uid }) {
             </div>
             <div className="navbar-title" aria-hidden="true">{title}</div>
             <div className="nav-right">
+              {!showBack && <button onClick={() => go('ajustes')} className="nav-btn" aria-label="Conta e segurança"><IcoConta /></button>}
               {sc === 'agenda' && <button onClick={() => go('nova', { day: day < hoje ? hoje : day })} className="nav-btn" aria-label="Nova sessão"><Mais size={26} /></button>}
               {sc === 'pacientes' && <button onClick={() => go('pacienteForm')} className="nav-btn" aria-label="Novo paciente"><Mais size={26} /></button>}
             </div>
@@ -1088,9 +1106,6 @@ function Pagamentos({ payMonth, setPayMonth, sessions, pat, pName, cores, hoje, 
           </div>
         </Section>
       )}
-      <Section head="Conta">
-        <div className="group"><button onClick={() => go('ajustes')} className="row"><span className="row-main row-title">Conta e segurança</span><Chev /></button></div>
-      </Section>
     </>
   )
 }
